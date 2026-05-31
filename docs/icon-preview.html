@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ConvertDuck Icon Preview</title>
+  <style>
+    :root {
+      --ink: #3e2723;
+      --muted: #7b6258;
+      --paper: #fff8e1;
+      --card: #ffffff;
+      --orange: #ff9800;
+      --yellow: #ffc107;
+      --blue: #4fc3f7;
+      --green: #4caf50;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% 16%, rgba(255, 193, 7, 0.22), transparent 26%),
+        linear-gradient(135deg, #fff8e1 0%, #fffaf0 52%, #f2fbff 100%);
+    }
+
+    main {
+      width: min(1180px, calc(100vw - 40px));
+      margin: 0 auto;
+      padding: 42px 0 54px;
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 28px;
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(34px, 5vw, 58px);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+
+    .tag {
+      flex: 0 0 auto;
+      padding: 10px 14px;
+      border: 1px solid rgba(62, 39, 35, 0.12);
+      border-radius: 999px;
+      color: #5d4037;
+      background: rgba(255, 255, 255, 0.7);
+      font-weight: 700;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      padding: 22px;
+      border: 1px solid rgba(62, 39, 35, 0.1);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: 0 18px 55px rgba(121, 85, 72, 0.12);
+    }
+
+    .app-tile {
+      display: grid;
+      place-items: center;
+      width: min(100%, 300px);
+      aspect-ratio: 1;
+      margin: 0 auto 22px;
+      border-radius: 28%;
+      background: #fff3c4;
+      box-shadow:
+        inset 0 -18px 32px rgba(255, 152, 0, 0.18),
+        0 18px 32px rgba(121, 85, 72, 0.15);
+    }
+
+    .icon-stage {
+      position: relative;
+      width: 78%;
+      aspect-ratio: 1;
+    }
+
+    .duck {
+      position: absolute;
+      width: 58%;
+      height: 46%;
+      left: 19%;
+      top: 29%;
+      border-radius: 50% 54% 47% 51%;
+      background: var(--yellow);
+      box-shadow: inset -14px -16px 0 rgba(255, 152, 0, 0.22);
+    }
+
+    .duck::before {
+      content: "";
+      position: absolute;
+      left: 20%;
+      top: 52%;
+      width: 45%;
+      height: 27%;
+      border-radius: 52% 42% 56% 46%;
+      background: rgba(255, 255, 255, 0.34);
+      transform: rotate(-13deg);
+    }
+
+    .eye {
+      position: absolute;
+      width: 8%;
+      height: 8%;
+      right: 24%;
+      top: 26%;
+      border-radius: 50%;
+      background: var(--ink);
+    }
+
+    .beak {
+      position: absolute;
+      width: 28%;
+      height: 18%;
+      right: -16%;
+      top: 37%;
+      border-radius: 8px 20px 20px 8px;
+      background: var(--orange);
+    }
+
+    .arrow {
+      position: absolute;
+      border: 10px solid transparent;
+    }
+
+    .arrow::before {
+      content: "";
+      position: absolute;
+      width: 78px;
+      height: 78px;
+      border: 13px solid currentColor;
+      border-left-color: transparent;
+      border-bottom-color: transparent;
+      border-radius: 50%;
+      transform: rotate(18deg);
+    }
+
+    .arrow::after {
+      content: "";
+      position: absolute;
+      border: 18px solid transparent;
+      border-left-color: currentColor;
+    }
+
+    .option-a .arrow {
+      color: #4fc3f7;
+      left: 10%;
+      top: 10%;
+      transform: rotate(-18deg);
+    }
+
+    .option-a .arrow::after {
+      left: 61px;
+      top: 1px;
+      transform: rotate(34deg);
+    }
+
+    .option-b .app-tile {
+      background: linear-gradient(160deg, #fff4bc 0%, #ffe082 62%, #ffcc80 100%);
+    }
+
+    .option-b .file {
+      position: absolute;
+      left: 16%;
+      top: 12%;
+      width: 52%;
+      height: 66%;
+      border-radius: 16px;
+      background: #ffffff;
+      box-shadow: 0 12px 22px rgba(121, 85, 72, 0.16);
+      transform: rotate(-7deg);
+    }
+
+    .option-b .file::before {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: 0;
+      border-top: 34px solid #e1f5fe;
+      border-left: 34px solid transparent;
+      border-radius: 0 14px 0 0;
+    }
+
+    .option-b .file-lines {
+      position: absolute;
+      left: 25%;
+      top: 30%;
+      width: 34%;
+      height: 7px;
+      border-radius: 999px;
+      background: #8d6e63;
+      box-shadow: 0 22px 0 #ffb74d, 0 44px 0 #4fc3f7;
+      opacity: 0.78;
+    }
+
+    .option-b .duck {
+      width: 49%;
+      height: 39%;
+      left: 39%;
+      top: 44%;
+      transform: rotate(3deg);
+    }
+
+    .option-c .app-tile {
+      background: #3e2723;
+    }
+
+    .option-c .icon-stage::before,
+    .option-c .icon-stage::after {
+      content: "";
+      position: absolute;
+      width: 40%;
+      height: 17%;
+      border-radius: 999px;
+      background: #ffffff;
+      opacity: 0.96;
+    }
+
+    .option-c .icon-stage::before {
+      left: 18%;
+      top: 22%;
+      transform: rotate(13deg);
+    }
+
+    .option-c .icon-stage::after {
+      right: 15%;
+      bottom: 18%;
+      transform: rotate(13deg);
+    }
+
+    .option-c .arrow {
+      color: var(--green);
+      left: 13%;
+      top: 12%;
+      transform: scale(0.86) rotate(-14deg);
+    }
+
+    .option-c .duck {
+      left: 24%;
+      top: 32%;
+    }
+
+    h2 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      letter-spacing: 0;
+    }
+
+    .notes {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(62, 39, 35, 0.1);
+      font-size: 14px;
+      color: #8d6e63;
+    }
+
+    .strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 24px;
+      padding: 18px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.58);
+      color: #5d4037;
+    }
+
+    .mini {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 28%;
+      background: #fff3c4;
+      font-weight: 900;
+    }
+
+    @media (max-width: 900px) {
+      header {
+        display: block;
+      }
+
+      .tag {
+        display: inline-block;
+        margin-top: 18px;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>转转鸭 Icon 方向</h1>
+        <p>给微信小程序用的应用图标草案。关键词：轻量、快、格式转换、亲和但不幼稚。</p>
+      </div>
+      <div class="tag">选择 A / B / C</div>
+    </header>
+
+    <section class="grid">
+      <article class="card option-a">
+        <div class="app-tile">
+          <div class="icon-stage">
+            <div class="arrow"></div>
+            <div class="duck">
+              <div class="eye"></div>
+              <div class="beak"></div>
+            </div>
+          </div>
+        </div>
+        <h2>A. 小鸭 + 转换箭头</h2>
+        <p>最直观，适合当前首页已有的小鸭视觉；小尺寸下识别强，适合第一版。</p>
+        <div class="notes">建议：作为主方向，后续生成 1024x1024 正式图标。</div>
+      </article>
+
+      <article class="card option-b">
+        <div class="app-tile">
+          <div class="icon-stage">
+            <div class="file"></div>
+            <div class="file-lines"></div>
+            <div class="duck">
+              <div class="eye"></div>
+              <div class="beak"></div>
+            </div>
+          </div>
+        </div>
+        <h2>B. 文件 + 小鸭</h2>
+        <p>更强调“文件转换工具”，工具感更强；但在微信图标小尺寸里元素略多。</p>
+        <div class="notes">建议：适合偏效率工具的品牌表达。</div>
+      </article>
+
+      <article class="card option-c">
+        <div class="app-tile">
+          <div class="icon-stage">
+            <div class="arrow"></div>
+            <div class="duck">
+              <div class="eye"></div>
+              <div class="beak"></div>
+            </div>
+          </div>
+        </div>
+        <h2>C. 深色高对比</h2>
+        <p>更像成熟工具 App，货架里更醒目；但和当前温暖浅色 UI 的一致性弱一点。</p>
+        <div class="notes">建议：如果你想显得更“专业”，选这个方向。</div>
+      </article>
+    </section>
+
+    <section class="strip">
+      <div class="mini">A</div>
+      <p>我的初步推荐是 A：它保留“转转鸭”的品牌记忆，同时用箭头传达格式转换，比单纯鸭子更像工具。</p>
+    </section>
+  </main>
+</body>
+</html>

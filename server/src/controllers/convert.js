@@ -42,18 +42,110 @@ async function upload(req, res, next) {
     if (!req.file) {
       return res.status(400).json({ message: '请上传文件' });
     }
+    return await createConvertJob(req, res, req.file);
+  } catch (error) {
+    return next(error);
+  }
+}
 
+// 接收单个分片，写入 chunks/{fileId}/{chunkIndex} 文件。
+async function uploadChunk(req, res, next) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: '请上传分片' });
+    }
+
+    const { fileId, chunkIndex } = req.body;
+    if (!fileId || chunkIndex === undefined) {
+      return res.status(400).json({ message: '缺少分片信息' });
+    }
+
+    const chunksDir = path.join(config.uploadDir, 'chunks', fileId);
+    fs.mkdirSync(chunksDir, { recursive: true });
+
+    // 将缓冲区内容写入目标位置
+    const destPath = path.join(chunksDir, `chunk_${chunkIndex}`);
+    fs.writeFileSync(destPath, req.file.buffer);
+
+    return res.json({ message: '分片上传成功', chunkIndex: Number(chunkIndex) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// 合并所有分片为完整文件，然后创建转换任务。
+async function uploadMerge(req, res, next) {
+  try {
+    const { fileId, totalChunks, originalName, type, targetFormat, startTime, duration, width, fps } = req.body;
+    if (!fileId || !totalChunks) {
+      return res.status(400).json({ message: '缺少合并信息' });
+    }
+
+    const chunksDir = path.join(config.uploadDir, 'chunks', fileId);
+    if (!fs.existsSync(chunksDir)) {
+      return res.status(400).json({ message: '分片目录不存在' });
+    }
+
+    // 读取并合并所有分片
+    const ext = path.extname(originalName || 'video.mp4').toLowerCase();
+    const mergedFilename = `${uuidv4()}${ext}`;
+    const mergedPath = path.join(config.uploadDir, mergedFilename);
+
+    const writeStream = fs.createWriteStream(mergedPath);
+    let totalSize = 0;
+
+    for (let i = 0; i < Number(totalChunks); i++) {
+      const chunkPath = path.join(chunksDir, `chunk_${i}`);
+      if (!fs.existsSync(chunkPath)) {
+        writeStream.close();
+        fs.unlink(mergedPath, () => {});
+        return res.status(400).json({ message: `分片 ${i} 缺失` });
+      }
+      const chunkData = fs.readFileSync(chunkPath);
+      writeStream.write(chunkData);
+      totalSize += chunkData.length;
+    }
+
+    writeStream.end();
+    await new Promise((resolve, reject) => {
+      writeStream.on('finish', resolve);
+      writeStream.on('error', reject);
+    });
+
+    // 清理分片目录
+    fs.rmSync(chunksDir, { recursive: true, force: true });
+
+    // 构造与 multer 类似的 file 对象以便复用转换逻辑
+    const mergedFile = {
+      path: mergedPath,
+      originalname: originalName || 'video.mp4',
+      mimetype: ext === '.mp4' ? 'video/mp4' : ext === '.mov' ? 'video/quicktime' : 'application/octet-stream',
+      size: totalSize,
+      filename: mergedFilename
+    };
+
+    // 模拟 req.file
+    req.file = mergedFile;
+    return await createConvertJob(req, res, mergedFile);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// 校验并创建转换任务（原有 upload 的逻辑提取为公共函数）
+async function createConvertJob(req, res, file) {
+  try {
     // 单用户单任务：检查是否有活跃或等待中的任务
     const activeJobs = await convertQueue.getJobs(['active', 'waiting']);
     const userHasActiveJob = activeJobs.some(job => job.data.userId === req.user.id);
     if (userHasActiveJob) {
-      fs.unlink(req.file.path, () => {});
+      fs.unlink(file.path, () => {});
       return res.status(429).json({ message: '您有正在进行的转换任务，请等待完成后再试' });
     }
 
     const { value, error } = uploadSchema.validate(req.body);
     if (error) {
-      fs.unlink(req.file.path, () => {});
+      fs.unlink(file.path, () => {});
       return res.status(400).json({ message: error.message });
     }
 
@@ -61,32 +153,32 @@ async function upload(req, res, next) {
     const allowedMime = isImage ? allowedImageMime : allowedVideoMime;
     const maxSize = isImage ? IMAGE_MAX_SIZE : VIDEO_MAX_SIZE;
 
-    if (!allowedMime.has(req.file.mimetype)) {
-      fs.unlink(req.file.path, () => {});
+    if (!allowedMime.has(file.mimetype)) {
+      fs.unlink(file.path, () => {});
       return res.status(400).json({ message: '不支持的文件类型' });
     }
 
-    if (req.file.size > maxSize) {
-      fs.unlink(req.file.path, () => {});
+    if (file.size > maxSize) {
+      fs.unlink(file.path, () => {});
       return res.status(400).json({ message: isImage ? '图片不能超过10MB' : '视频不能超过50MB' });
     }
 
     if (value.type !== 'video' || value.targetFormat !== 'gif') {
-      fs.unlink(req.file.path, () => {});
+      fs.unlink(file.path, () => {});
       return res.status(400).json({ message: '当前仅支持视频转GIF' });
     }
 
     const job = await convertQueue.add({
       userId: req.user.id,
       file: {
-        path: req.file.path,
-        originalName: req.file.originalname,
-        size: req.file.size,
-        mimetype: req.file.mimetype
+        path: file.path,
+        originalName: file.originalname,
+        size: file.size,
+        mimetype: file.mimetype
       },
       options: {
         type: value.type,
-        sourceFormat: getSourceFormat(req.file),
+        sourceFormat: getSourceFormat(file),
         targetFormat: value.targetFormat,
         startTime: value.startTime,
         duration: value.duration,
@@ -100,6 +192,7 @@ async function upload(req, res, next) {
       status: 'queued'
     });
   } catch (error) {
+    if (file && file.path) fs.unlink(file.path, () => {});
     return next(error);
   }
 }
@@ -151,6 +244,8 @@ async function download(req, res, next) {
 
 module.exports = {
   upload,
+  uploadChunk,
+  uploadMerge,
   status,
   download
 };

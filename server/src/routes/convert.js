@@ -7,7 +7,7 @@ const auth = require('../middleware/auth');
 const config = require('../config');
 const convertController = require('../controllers/convert');
 
-// 确保上传目录存在。
+// 确保目录存在。
 fs.mkdirSync(config.uploadDir, { recursive: true });
 
 const storage = multer.diskStorage({
@@ -23,14 +23,20 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: {
-    fileSize: 50 * 1024 * 1024
-  }
+  limits: { fileSize: 50 * 1024 * 1024 }
+});
+
+// 分片上传的 multer 实例：内存存储，单片 2MB 上限
+const chunkUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 }
 });
 
 const router = express.Router();
 
 router.post('/upload', auth, upload.single('file'), convertController.upload);
+router.post('/upload-chunk', auth, chunkUpload.single('file'), convertController.uploadChunk);
+router.post('/upload-merge', auth, express.json(), convertController.uploadMerge);
 router.get('/status/:taskId', auth, convertController.status);
 router.get('/download/:taskId', auth, convertController.download);
 
