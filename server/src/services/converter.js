@@ -3,7 +3,10 @@ const path = require('path');
 const ffmpeg = require('fluent-ffmpeg');
 const { v4: uuidv4 } = require('uuid');
 const config = require('../config');
-const { execSync, spawn } = require('child_process');
+const { execFile, spawn, execSync } = require('child_process');
+const { promisify } = require('util');
+
+const execFileAsync = promisify(execFile);
 
 // 确保输出目录存在。
 fs.mkdirSync(config.outputDir, { recursive: true });
@@ -52,6 +55,18 @@ function isLibreOfficeAvailable() {
 }
 
 const LIBREOFFICE_AVAILABLE = isLibreOfficeAvailable();
+
+// 检查 pdftoppm 是否可用
+function isPdftoppmAvailable() {
+  try {
+    execSync('which pdftoppm', { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const PDFTOPPM_AVAILABLE = isPdftoppmAvailable();
 
 // 使用 LibreOffice 将文档转换为 PDF
 // 支持: doc, docx, xls, xlsx, ppt, pptx -> pdf
@@ -145,84 +160,65 @@ function documentToPdf(inputPath, options, onProgress) {
   });
 }
 
-// 使用 pdf2json 或 pdf-lib 将 PDF 转换为图片
+// 使用 poppler-utils 的 pdftoppm 将 PDF 转换为图片
 async function pdfToImage(inputPath, options, onProgress) {
-  const { PDFDocument } = require('pdf-lib');
   const sharp = require('sharp');
 
-  const fileName = `${uuidv4()}.png`;
+  const isJpg = options.targetFormat === 'jpg';
+  const fileName = `${uuidv4()}.${isJpg ? 'jpg' : 'png'}`;
   const outputPath = path.join(config.outputDir, fileName);
+
+  if (!PDFTOPPM_AVAILABLE) {
+    throw new Error('PDF 转图片需要安装 poppler-utils (pdftoppm)');
+  }
 
   if (typeof onProgress === 'function') {
     onProgress(10);
   }
 
-  try {
-    // 读取 PDF 文件
-    const pdfBytes = fs.readFileSync(inputPath);
-    const pdfDoc = await PDFDocument.load(pdfBytes);
-    const pages = pdfDoc.getPages();
+  // 使用 pdftoppm 将 PDF 第一页转为 PNG/JPG
+  const tempPrefix = path.join(config.outputDir, `${uuidv4()}`);
 
-    if (pages.length === 0) {
-      throw new Error('PDF 文件没有页面');
-    }
+  // pdftoppm 参数：-png 输出 PNG，-singlefile 不加页码后缀，-r 150 DPI，-f 1 -l 1 只转第一页
+  const args = isJpg
+    ? ['-jpeg', '-singlefile', '-r', '150', '-f', '1', '-l', '1', inputPath, tempPrefix]
+    : ['-png', '-singlefile', '-r', '150', '-f', '1', '-l', '1', inputPath, tempPrefix];
 
-    if (typeof onProgress === 'function') {
-      onProgress(30);
-    }
+  // 使用 execFile 避免 shell 注入风险
+  await execFileAsync('pdftoppm', args);
 
-    // 目前只转换第一页为图片
-    const firstPage = pages[0];
-    const { width, height } = firstPage.getSize();
-
-    // 使用 pdf-lib 渲染页面为图片（需要额外处理）
-    // 由于 pdf-lib 不直接支持渲染，我们使用 poppler-utils 的 pdftoppm
-    const { execSync } = require('child_process');
-
-    const tempPpm = path.join(config.outputDir, `${uuidv4()}`);
-    const ppmPath = `${tempPpm}-1.ppm`;
-
-    try {
-      // 使用 pdftoppm 将 PDF 第一页转为 PPM
-      execSync(`pdftoppm -png -singlefile -r 150 "${inputPath}" "${tempPpm}"`, {
-        stdio: 'ignore'
-      });
-
-      // pdftoppm -singlefile 会直接输出为 tempPpm.png
-      const pngPath = `${tempPpm}.png`;
-
-      if (fs.existsSync(pngPath)) {
-        // 使用 sharp 优化图片
-        await sharp(pngPath)
-          .png({ quality: 90 })
-          .toFile(outputPath);
-
-        // 清理临时文件
-        fs.unlinkSync(pngPath);
-
-        if (typeof onProgress === 'function') {
-          onProgress(100);
-        }
-
-        return {
-          outputPath,
-          fileName
-        };
-      } else {
-        throw new Error('PDF 转图片失败：输出文件未生成');
-      }
-    } catch (err) {
-      // pdftoppm 不可用，尝试备用方案
-      throw new Error('PDF 转图片需要安装 poppler-utils (pdftoppm)');
-    }
-  } catch (error) {
-    throw error;
+  if (typeof onProgress === 'function') {
+    onProgress(60);
   }
+
+  const rawPath = `${tempPrefix}.${isJpg ? 'jpg' : 'png'}`;
+
+  if (!fs.existsSync(rawPath)) {
+    throw new Error('PDF 转图片失败：输出文件未生成');
+  }
+
+  // 使用 sharp 优化图片
+  const sharpPipeline = isJpg
+    ? sharp(rawPath).jpeg({ quality: 90 })
+    : sharp(rawPath).png({ quality: 90 });
+
+  await sharpPipeline.toFile(outputPath);
+
+  // 清理临时文件
+  try { fs.unlinkSync(rawPath); } catch (e) { /* ignore */ }
+
+  if (typeof onProgress === 'function') {
+    onProgress(100);
+  }
+
+  return {
+    outputPath,
+    fileName
+  };
 }
 
-// 使用 pdf-lib 将 PDF 转换为 Word（实际上是提取文本，生成简单的 docx）
+// 使用 pdftotext (poppler-utils) 将 PDF 转换为 Word（提取文本，生成简单的 docx）
 async function pdfToWord(inputPath, options, onProgress) {
-  const { PDFDocument } = require('pdf-lib');
   const AdmZip = require('adm-zip');
 
   const fileName = `${uuidv4()}.docx`;
@@ -233,23 +229,30 @@ async function pdfToWord(inputPath, options, onProgress) {
   }
 
   try {
-    // 读取 PDF
-    const pdfBytes = fs.readFileSync(inputPath);
-    const pdfDoc = await PDFDocument.load(pdfBytes);
-
-    if (typeof onProgress === 'function') {
-      onProgress(30);
-    }
-
-    // 提取文本内容
-    const pages = pdfDoc.getPages();
+    // 使用 pdftotext 提取文本（比 pdf-lib 可靠，pdf-lib 不支持文本提取）
     let textContent = '';
 
-    for (const page of pages) {
-      const text = page.getTextContent ? await page.getTextContent() : '';
-      if (text) {
-        textContent += text + '\n\n';
+    try {
+      const tempTxt = path.join(config.outputDir, `${uuidv4()}.txt`);
+      // 使用 execFile 避免 shell 注入
+      await execFileAsync('pdftotext', ['-layout', inputPath, tempTxt]);
+      textContent = fs.readFileSync(tempTxt, 'utf8');
+      // 清理临时文件
+      try { fs.unlinkSync(tempTxt); } catch (e) { /* ignore */ }
+    } catch (err) {
+      // pdftotext 不可用，尝试用 pdf-parse 作为备用
+      try {
+        const pdfParse = require('pdf-parse');
+        const pdfBuffer = fs.readFileSync(inputPath);
+        const data = await pdfParse(pdfBuffer);
+        textContent = data.text || '';
+      } catch (parseErr) {
+        throw new Error('PDF 文本提取失败：需要安装 poppler-utils (pdftotext) 或 pdf-parse');
       }
+    }
+
+    if (typeof onProgress === 'function') {
+      onProgress(40);
     }
 
     // 创建简单的 DOCX 文件
@@ -285,7 +288,7 @@ async function pdfToWord(inputPath, options, onProgress) {
       .replace(/'/g, '&apos;');
 
     const paragraphs = escapedText.split('\n').map(line =>
-      `    <w:p><w:r><w:t>${line}</w:t></w:r></w:p>`
+      `    <w:p><w:r><w:t xml:space="preserve">${line}</w:t></w:r></w:p>`
     ).join('\n');
 
     const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -348,5 +351,6 @@ module.exports = {
   pdfToImage,
   pdfToWord,
   convertDocument,
-  isLibreOfficeAvailable: LIBREOFFICE_AVAILABLE
+  isLibreOfficeAvailable: LIBREOFFICE_AVAILABLE,
+  isPdftoppmAvailable: PDFTOPPM_AVAILABLE
 };

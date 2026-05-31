@@ -198,7 +198,9 @@ npm install
 
 如果安装 `sharp` 较慢，可以先重试一次。服务器网络较差时，建议换 npm 镜像源后再装。
 
-新增的文档转换功能依赖 `pdf-lib` 和 `adm-zip`，它们会在 `npm install` 时一并安装，无需额外操作。
+新增的文档转换功能依赖 `pdf-parse`（PDF 文本提取备用方案）和 `adm-zip`（DOCX 生成），它们会在 `npm install` 时一并安装，无需额外操作。
+
+> **注意**：`pdf-parse` 是 PDF→Word 文本提取的备用方案。生产环境推荐安装 `poppler-utils`（提供 `pdftotext`），文本提取效果更好。
 
 ## 8. 配置环境变量
 

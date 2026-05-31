@@ -178,7 +178,8 @@
 | 语言框架 | Node.js + Express | 与前端技术栈统一 |
 | 转换引擎 | FFmpeg（fluent-ffmpeg） | 视频处理 |
 | 文档转换 | LibreOffice headless | Word/Excel/PPT → PDF |
-| PDF 处理 | pdf-lib + adm-zip | PDF → Word（文本提取） |
+| PDF 处理 | pdf-parse + adm-zip | PDF → Word（文本提取，备用方案） |
+| PDF 文本提取 | poppler-utils（pdftotext） | PDF → Word（推荐方案，效果更好） |
 | PDF 转图片 | poppler-utils（pdftoppm）+ sharp | PDF → PNG/JPG |
 | 图片处理 | Sharp | 后端图片备用方案 |
 | 任务队列 | Bull + Redis | 并发控制 |
