@@ -6,8 +6,6 @@ Page({
     targetFormat: "png",
     quality: 90,
     converting: false,
-    canvasWidth: 300,
-    canvasHeight: 300,
     formats: [
       { label: "PNG", value: "png" },
       { label: "JPG", value: "jpg" },

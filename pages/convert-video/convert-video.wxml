@@ -27,18 +27,9 @@
         </view>
         <slider min="1" max="10" step="1" value="{{duration}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onDurationChange" />
 
-        <view class="setting-row spacer">
-          <view class="row-label">分辨率</view>
-          <picker mode="selector" range="{{resolutions}}" value="{{resolutionIndex}}" bindchange="onResolutionChange">
-            <view class="picker-value">{{resolutions[resolutionIndex]}}</view>
-          </picker>
-        </view>
-
         <view class="setting-row">
-          <view class="row-label">帧率</view>
-          <picker mode="selector" range="{{frameRates}}" value="{{frameRateIndex}}" bindchange="onFrameRateChange">
-            <view class="picker-value">{{frameRates[frameRateIndex]}} fps</view>
-          </picker>
+          <view class="row-label">输出规格</view>
+          <view class="row-value">480p / 24 fps</view>
         </view>
       </view>
     </view>

@@ -1,0 +1,61 @@
+<navigation-bar title="单位转换" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page-shell unit-page">
+    <view class="duck-nav-space"></view>
+
+    <!-- 类别选择区 -->
+    <view class="type-section">
+      <scroll-view class="type-scroll" scroll-x enhanced show-scrollbar="{{false}}">
+        <view class="type-row">
+          <block wx:for="{{converterTypes}}" wx:key="title">
+            <view class="type-chip {{activeType === index ? 'active' : ''}}" data-index="{{index}}" bindtap="onTypeChange">
+              <text class="type-icon">{{item.icon}}</text>
+              <text class="type-title">{{item.title}}</text>
+            </view>
+          </block>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 换算操作区 -->
+    <view class="duck-section">
+      <view class="converter-card">
+        <!-- 卡片标题 -->
+        <view class="card-heading">
+          <view>
+            <view class="card-title">{{converterTypes[activeType].title}}</view>
+            <view class="card-desc">{{converterTypes[activeType].desc}}</view>
+          </view>
+        </view>
+
+        <!-- 源单位输入 -->
+        <view class="unit-block">
+          <view class="unit-label">从</view>
+          <view class="value-row">
+            <input wx:if="{{activeType !== 5}}" class="value-input" type="digit" value="{{inputValue}}" placeholder="输入数值" placeholder-class="input-placeholder" bindinput="onInputChange" />
+            <view wx:else class="time-value">{{inputValue}}</view>
+            <picker class="unit-picker" range="{{currentUnits}}" value="{{fromUnit}}" bindchange="onFromUnitChange">
+              <view class="picker-inner">{{currentUnits[fromUnit]}}</view>
+            </picker>
+          </view>
+        </view>
+
+        <!-- 交换按钮 -->
+        <view class="swap-wrap">
+          <button class="swap-button" bindtap="swapUnits">↕️</button>
+        </view>
+
+        <!-- 目标单位结果 -->
+        <view class="unit-block result-block">
+          <view class="unit-label">到</view>
+          <view class="value-row">
+            <view class="result-value {{result ? '' : 'is-empty'}}">{{result || '等待输入'}}</view>
+            <picker class="unit-picker" range="{{currentUnits}}" value="{{toUnit}}" bindchange="onToUnitChange">
+              <view class="picker-inner">{{currentUnits[toUnit]}}</view>
+            </picker>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+</scroll-view>

@@ -1,4 +1,4 @@
-const BASE_URL = "https://api.convertduck.example";
+const BASE_URL = "https://api.xiwei1993.xyz";
 
 // 统一请求封装：自动带 token，并处理常见错误。
 function request(options) {

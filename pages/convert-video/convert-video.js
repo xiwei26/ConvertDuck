@@ -7,10 +7,6 @@ Page({
     videoPath: "",
     videoSize: 0,
     duration: 10,
-    resolutionIndex: 1,
-    frameRateIndex: 1,
-    resolutions: ["480p", "720p", "1080p"],
-    frameRates: [15, 24, 30],
     uploading: false,
     progress: 0,
     progressText: "",
@@ -43,14 +39,6 @@ Page({
     this.setData({ duration: Math.min(event.detail.value, 10) });
   },
 
-  onResolutionChange(event) {
-    this.setData({ resolutionIndex: Number(event.detail.value) });
-  },
-
-  onFrameRateChange(event) {
-    this.setData({ frameRateIndex: Number(event.detail.value) });
-  },
-
   startUpload() {
     if (!this.data.videoPath) {
       wx.showToast({ title: "请先选择视频", icon: "none" });
@@ -73,8 +61,6 @@ Page({
     const token = wx.getStorageSync("token");
     this.setData({ uploading: true, progress: 0, progressText: "上传中...", taskId: "" });
 
-    const resolutionMap = { "480p": 480, "720p": 720, "1080p": 1080 };
-    const resolution = this.data.resolutions[this.data.resolutionIndex];
     wx.uploadFile({
       url: `${BASE_URL}/api/convert/upload`,
       filePath: this.data.videoPath,
@@ -84,8 +70,8 @@ Page({
         targetFormat: "gif",
         duration: String(this.data.duration),
         startTime: "0",
-        width: String(resolutionMap[resolution] || 480),
-        fps: String(this.data.frameRates[this.data.frameRateIndex])
+        width: "480",
+        fps: "24"
       },
       header: {
         Authorization: token ? `Bearer ${token}` : ""
@@ -121,15 +107,13 @@ Page({
 
     this.setData({ uploading: true, progress: 0, progressText: "准备上传...", taskId: "" });
 
-    const resolutionMap = { "480p": 480, "720p": 720, "1080p": 1080 };
-    const resolution = this.data.resolutions[this.data.resolutionIndex];
     const baseFormData = {
       type: "video",
       targetFormat: "gif",
       duration: String(this.data.duration),
       startTime: "0",
-      width: String(resolutionMap[resolution] || 480),
-      fps: String(this.data.frameRates[this.data.frameRateIndex])
+      width: "480",
+      fps: "24"
     };
 
     try {

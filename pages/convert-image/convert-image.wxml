@@ -36,6 +36,6 @@
       <button class="duck-primary-btn" loading="{{converting}}" bindtap="startConvert">开始转换</button>
     </view>
 
-    <canvas class="hidden-canvas" canvas-id="convertCanvas" style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;"></canvas>
+    <canvas type="2d" id="convertCanvas" class="hidden-canvas"></canvas>
   </view>
 </scroll-view>

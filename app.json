@@ -5,12 +5,16 @@
     "pages/convert-video/convert-video",
     "pages/result/result",
     "pages/history/history",
-    "pages/profile/profile"
+    "pages/profile/profile",
+    "pages/unit-convert/unit-convert"
   ],
   "window": {
     "navigationBarTextStyle": "black",
     "navigationStyle": "custom",
     "backgroundColor": "#FFF8E1"
+  },
+  "networkTimeout": {
+    "downloadFile": 180000
   },
   "tabBar": {
     "color": "#8D6E63",

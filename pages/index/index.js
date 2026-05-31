@@ -10,10 +10,10 @@ Page({
         enabled: true
       },
       {
-        title: "视频转换",
-        desc: "短视频 / GIF",
-        icon: "🎬",
-        path: "/pages/convert-video/convert-video",
+        title: "单位转换",
+        desc: "长度 / 汇率 / 时区",
+        icon: "🔄",
+        path: "/pages/unit-convert/unit-convert",
         enabled: true
       },
       {
@@ -32,7 +32,7 @@ Page({
     quickEntrances: [
       { title: "最近记录", icon: "🕘", path: "/pages/history/history" },
       { title: "图片压缩", icon: "🪄", path: "/pages/convert-image/convert-image" },
-      { title: "视频裁剪", icon: "✂️", path: "/pages/convert-video/convert-video" }
+      { title: "单位转换", icon: "🔄", path: "/pages/unit-convert/unit-convert" }
     ]
   },
 
