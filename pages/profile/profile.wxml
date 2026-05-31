@@ -3,35 +3,85 @@
   <view class="page-shell profile-page">
     <view class="duck-nav-space"></view>
 
+    <!-- 用户信息头部 -->
     <view class="duck-section">
-      <view class="profile-card">
-        <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
-          <image wx:if="{{userInfo.avatarUrl}}" class="avatar" src="{{userInfo.avatarUrl}}" mode="aspectFill"></image>
-          <view wx:else class="avatar avatar-fallback">鸭</view>
+      <view class="profile-header-card">
+        <button class="avatar-box" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+          <image wx:if="{{userInfo.avatarUrl}}" class="avatar-img" src="{{userInfo.avatarUrl}}" mode="aspectFill"></image>
+          <view wx:else class="avatar-img avatar-placeholder">鸭</view>
+          <view class="avatar-edit-tag">✎</view>
         </button>
-        <view class="profile-main">
-          <input class="nickname-input" type="nickname" value="{{userInfo.nickName}}" placeholder="点击填写昵称" bindblur="onNicknameBlur" />
-          <view class="login-status">{{token ? '已登录' : '未登录'}}</view>
+        <view class="profile-info">
+          <input class="name-input" type="nickname" value="{{userInfo.nickName}}" placeholder="设置昵称" bindblur="onNicknameBlur" />
+          <view class="id-text">{{token ? '已登录转转鸭' : '未登录，体验受限'}}</view>
         </view>
-        <button class="login-btn" loading="{{loggingIn}}" bindtap="handleLogin">微信登录</button>
+        <button wx:if="{{!token}}" class="quick-login-btn" loading="{{loggingIn}}" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="handleLogin">点击登录</button>
       </view>
     </view>
 
-    <view class="duck-section stats-wrap">
-      <view class="stats-card">
-        <view class="stats-number">{{stats.totalConversions}}</view>
-        <view class="stats-label">累计转换次数</view>
+    <!-- 统计信息 -->
+    <view class="duck-section stats-section">
+      <view class="stats-grid">
+        <view class="stats-item">
+          <view class="stats-val">{{stats.totalConversions}}</view>
+          <view class="stats-name">累计转换</view>
+        </view>
+        <view class="stats-divider"></view>
+        <view class="stats-item">
+          <view class="stats-val">V1.0</view>
+          <view class="stats-name">当前版本</view>
+        </view>
       </view>
     </view>
 
-    <view class="duck-section">
-      <view class="menu-item" bindtap="goHistory">
-        <view>
-          <view class="menu-title">历史记录</view>
-          <view class="menu-desc">查看最近 10 条转换结果</view>
+    <!-- 菜单列表 -->
+    <view class="duck-section menu-section">
+      <view class="menu-group">
+        <view class="menu-row" bindtap="goHistory">
+          <view class="menu-icon icon-history">🕒</view>
+          <view class="menu-content">
+            <view class="menu-label">转换历史</view>
+            <view class="menu-sub">查看最近 10 条转换记录</view>
+          </view>
+          <view class="menu-tail">›</view>
         </view>
-        <view class="menu-arrow">›</view>
+
+        <view class="menu-row">
+          <button class="menu-btn-shell" open-type="feedback">
+            <view class="menu-icon icon-feedback">💬</view>
+            <view class="menu-content">
+              <view class="menu-label">意见反馈</view>
+              <view class="menu-sub">告诉我们你的建议或问题</view>
+            </view>
+            <view class="menu-tail">›</view>
+          </button>
+        </view>
+
+        <view class="menu-row" bindtap="clearCache">
+          <view class="menu-icon icon-cache">🧹</view>
+          <view class="menu-content">
+            <view class="menu-label">清理缓存</view>
+            <view class="menu-sub">释放本地存储空间</view>
+          </view>
+          <view class="menu-tail">›</view>
+        </view>
+
+        <view class="menu-row" bindtap="showAbout">
+          <view class="menu-icon icon-about">🦆</view>
+          <view class="menu-content">
+            <view class="menu-label">关于转转鸭</view>
+            <view class="menu-sub">了解我们的产品故事</view>
+          </view>
+          <view class="menu-tail">›</view>
+        </view>
       </view>
     </view>
+
+    <!-- 退出登录 -->
+    <view wx:if="{{token}}" class="duck-section logout-section">
+      <view class="logout-btn" bindtap="handleLogout">退出登录</view>
+    </view>
+
+    <view class="footer-note">转转鸭 · 让转换更简单</view>
   </view>
 </scroll-view>

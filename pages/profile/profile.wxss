@@ -8,60 +8,79 @@ page {
 }
 
 .profile-page {
-  padding-bottom: 56rpx;
+  padding-bottom: 80rpx;
 }
 
-.profile-card {
+/* 用户信息卡片 */
+.profile-header-card {
   display: flex;
   align-items: center;
-  padding: 30rpx;
-  border-radius: 28rpx;
+  padding: 40rpx 32rpx;
+  border-radius: 32rpx;
   background: #FFFFFF;
+  box-shadow: 0 8rpx 24rpx rgba(121, 85, 72, 0.05);
 }
 
-.avatar-button {
-  width: 116rpx;
-  height: 116rpx;
-  margin-right: 24rpx;
-  overflow: hidden;
-  border-radius: 58rpx;
+.avatar-box {
+  position: relative;
+  width: 128rpx;
+  height: 128rpx;
+  margin-right: 28rpx;
+  flex-shrink: 0;
 }
 
-.avatar {
-  width: 116rpx;
-  height: 116rpx;
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
   background: #FFF3CD;
 }
 
-.avatar-fallback {
+.avatar-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: #3E2723;
-  text-align: center;
-  line-height: 116rpx;
-  font-size: 42rpx;
+  font-size: 48rpx;
   font-weight: 900;
 }
 
-.profile-main {
+.avatar-edit-tag {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 36rpx;
+  height: 36rpx;
+  border: 4rpx solid #FFFFFF;
+  border-radius: 50%;
+  background: #FF9800;
+  color: #FFFFFF;
+  font-size: 20rpx;
+  line-height: 28rpx;
+  text-align: center;
+}
+
+.profile-info {
   flex: 1;
   min-width: 0;
 }
 
-.nickname-input {
-  height: 48rpx;
+.name-input {
+  height: 56rpx;
   color: #3E2723;
-  font-size: 32rpx;
+  font-size: 36rpx;
   font-weight: 800;
 }
 
-.login-status {
-  margin-top: 10rpx;
+.id-text {
+  margin-top: 8rpx;
   color: #A1887F;
   font-size: 24rpx;
 }
 
-.login-btn {
-  min-width: 146rpx;
+.quick-login-btn {
   height: 64rpx;
+  padding: 0 24rpx;
   border-radius: 32rpx;
   background: #FFC107;
   color: #3E2723;
@@ -70,52 +89,135 @@ page {
   line-height: 64rpx;
 }
 
-.stats-wrap {
-  margin-top: 28rpx;
+/* 统计区域 */
+.stats-section {
+  margin-top: 24rpx;
 }
 
-.stats-card {
-  padding: 36rpx 30rpx;
-  border-radius: 28rpx;
-  background: #FF9800;
-  color: #FFFFFF;
-}
-
-.stats-number {
-  font-size: 64rpx;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.stats-label {
-  margin-top: 14rpx;
-  font-size: 26rpx;
-}
-
-.menu-item {
+.stats-grid {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 128rpx;
-  margin-top: 28rpx;
-  padding: 26rpx 30rpx;
-  border-radius: 24rpx;
+  padding: 32rpx 0;
+  border-radius: 32rpx;
   background: #FFFFFF;
 }
 
-.menu-title {
-  color: #3E2723;
-  font-size: 30rpx;
-  font-weight: 800;
+.stats-item {
+  flex: 1;
+  text-align: center;
 }
 
-.menu-desc {
+.stats-val {
+  color: #FF9800;
+  font-size: 40rpx;
+  font-weight: 900;
+}
+
+.stats-name {
   margin-top: 8rpx;
   color: #A1887F;
   font-size: 24rpx;
 }
 
-.menu-arrow {
-  color: #FF9800;
-  font-size: 48rpx;
+.stats-divider {
+  width: 2rpx;
+  height: 48rpx;
+  background: rgba(161, 136, 127, 0.15);
+}
+
+/* 菜单区域 */
+.menu-section {
+  margin-top: 24rpx;
+}
+
+.menu-group {
+  overflow: hidden;
+  border-radius: 32rpx;
+  background: #FFFFFF;
+}
+
+.menu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 32rpx;
+}
+
+.menu-row:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 32rpx;
+  left: 112rpx;
+  height: 2rpx;
+  background: rgba(161, 136, 127, 0.08);
+}
+
+.menu-btn-shell {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+
+.menu-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  margin-right: 20rpx;
+  border-radius: 16rpx;
+  font-size: 32rpx;
+}
+
+.icon-history { background: #FFF3E0; }
+.icon-feedback { background: #E3F2FD; }
+.icon-cache { background: #E8F5E9; }
+.icon-about { background: #F3E5F5; }
+
+.menu-content {
+  flex: 1;
+}
+
+.menu-label {
+  color: #3E2723;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.menu-sub {
+  margin-top: 4rpx;
+  color: #A1887F;
+  font-size: 22rpx;
+}
+
+.menu-tail {
+  color: #BDBDBD;
+  font-size: 32rpx;
+  font-weight: 300;
+}
+
+/* 退出登录 */
+.logout-section {
+  margin-top: 48rpx;
+}
+
+.logout-btn {
+  height: 96rpx;
+  border-radius: 32rpx;
+  background: #FFFFFF;
+  color: #EF5350;
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 96rpx;
+  text-align: center;
+}
+
+.footer-note {
+  margin-top: 64rpx;
+  color: #D7CCC8;
+  font-size: 22rpx;
+  text-align: center;
+  letter-spacing: 2rpx;
 }

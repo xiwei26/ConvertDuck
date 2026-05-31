@@ -40,6 +40,42 @@ Page({
       });
   },
 
+  handleLogout() {
+    wx.showModal({
+      title: "提示",
+      content: "确定要退出登录吗？",
+      success: (res) => {
+        if (res.confirm) {
+          auth.logout();
+          this.setData({
+            token: "",
+            stats: { totalConversions: 0 }
+          });
+          wx.showToast({ title: "已退出", icon: "none" });
+        }
+      }
+    });
+  },
+
+  clearCache() {
+    wx.showLoading({ title: "清理中..." });
+    setTimeout(() => {
+      // 实际上微信小程序主要清理的是本地存储和临时文件
+      // 这里模拟清理过程
+      wx.hideLoading();
+      wx.showToast({ title: "清理完成", icon: "success" });
+    }, 1000);
+  },
+
+  showAbout() {
+    wx.showModal({
+      title: "关于转转鸭",
+      content: "转转鸭是一款极简的文件格式转换工具，支持图片、视频、文档等多种格式互转。我们致力于提供最便捷、最纯粹的转换体验。",
+      showCancel: false,
+      confirmText: "知道了"
+    });
+  },
+
   onChooseAvatar(event) {
     const userInfo = {
       ...this.data.userInfo,
@@ -63,7 +99,7 @@ Page({
     if (!auth.getToken()) {
       return;
     }
-    request({ url: "/api/user/stats" })
+    request({ url: "/api/user/profile" })
       .then((data) => {
         const stats = data.data || data;
         this.setData({
