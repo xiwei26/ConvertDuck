@@ -47,38 +47,43 @@ Page({
     // 先确保有相册写入权限，再执行保存
     this.ensureWritePermission()
       .then(() => {
-        this.setData({ saving: true });
-        if (source.indexOf("http") === 0) {
-          const token = wx.getStorageSync("token");
-          wx.downloadFile({
-            ...buildAuthenticatedDownloadOptions({ url: source, token }),
-            success: (res) => {
-              if (res.statusCode === 200) {
-                this.saveLocalFile(res.tempFilePath).finally(() => {
-                  this.setData({ saving: false });
-                });
-              } else if (res.statusCode === 401) {
-                wx.showToast({ title: "登录已过期，请重新登录", icon: "none" });
-                this.setData({ saving: false });
-              } else {
-                wx.showToast({ title: "下载失败", icon: "none" });
-                this.setData({ saving: false });
-              }
-            },
-            fail: (err) => {
-              const errMsg = err.errMsg || "";
-              if (errMsg.indexOf("url not in domain list") > -1) {
-                wx.showToast({ title: "下载地址未配置合法域名", icon: "none" });
-              } else if (errMsg.indexOf("timeout") > -1) {
-                wx.showToast({ title: "下载超时", icon: "none" });
-              } else {
-                wx.showToast({ title: "下载失败", icon: "none" });
-              }
+      this.setData({ saving: true });
+      if (source.indexOf("http") === 0) {
+        const token = wx.getStorageSync("token");
+        const downloadOptions = buildAuthenticatedDownloadOptions({ url: source, token });
+        downloadOptions.success = (res) => {
+          if (res.statusCode === 200) {
+            this.saveLocalFile(res.tempFilePath).finally(() => {
               this.setData({ saving: false });
-            }
-          });
-          return;
-        }
+            });
+          } else if (res.statusCode === 401) {
+            wx.showToast({ title: "登录已过期，请重新登录", icon: "none" });
+            this.setData({ saving: false });
+          } else {
+            wx.showToast({ title: "下载失败", icon: "none" });
+            this.setData({ saving: false });
+          }
+        };
+        downloadOptions.fail = (err) => {
+          const errMsg = err.errMsg || "";
+          if (errMsg.indexOf("url not in domain list") > -1) {
+            wx.showToast({ title: "下载地址未配置合法域名", icon: "none" });
+          } else if (errMsg.indexOf("timeout") > -1) {
+            wx.showToast({ title: "下载超时", icon: "none" });
+          } else {
+            wx.showToast({ title: "下载失败", icon: "none" });
+          }
+          this.setData({ saving: false });
+        };
+        wx.downloadFile({
+          url: downloadOptions.url,
+          timeout: downloadOptions.timeout,
+          header: downloadOptions.header,
+          success: downloadOptions.success,
+          fail: downloadOptions.fail
+        });
+        return;
+      }
 
         this.saveLocalFile(source).finally(() => {
           this.setData({ saving: false });
@@ -119,30 +124,35 @@ Page({
 
     if (source.indexOf("http") === 0) {
       const token = wx.getStorageSync("token");
-      wx.downloadFile({
-        ...buildAuthenticatedDownloadOptions({ url: source, token }),
-        success: (res) => {
-          if (res.statusCode === 200) {
-            doSave(res.tempFilePath);
-          } else if (res.statusCode === 401) {
-            wx.showToast({ title: "登录已过期，请重新登录", icon: "none" });
-            this.setData({ saving: false });
-          } else {
-            wx.showToast({ title: "下载失败", icon: "none" });
-            this.setData({ saving: false });
-          }
-        },
-        fail: (err) => {
-          const errMsg = err.errMsg || "";
-          if (errMsg.indexOf("url not in domain list") > -1) {
-            wx.showToast({ title: "下载地址未配置合法域名", icon: "none" });
-          } else if (errMsg.indexOf("timeout") > -1) {
-            wx.showToast({ title: "下载超时", icon: "none" });
-          } else {
-            wx.showToast({ title: "下载失败", icon: "none" });
-          }
+      const downloadOptions = buildAuthenticatedDownloadOptions({ url: source, token });
+      downloadOptions.success = (res) => {
+        if (res.statusCode === 200) {
+          doSave(res.tempFilePath);
+        } else if (res.statusCode === 401) {
+          wx.showToast({ title: "登录已过期，请重新登录", icon: "none" });
+          this.setData({ saving: false });
+        } else {
+          wx.showToast({ title: "下载失败", icon: "none" });
           this.setData({ saving: false });
         }
+      };
+      downloadOptions.fail = (err) => {
+        const errMsg = err.errMsg || "";
+        if (errMsg.indexOf("url not in domain list") > -1) {
+          wx.showToast({ title: "下载地址未配置合法域名", icon: "none" });
+        } else if (errMsg.indexOf("timeout") > -1) {
+          wx.showToast({ title: "下载超时", icon: "none" });
+        } else {
+          wx.showToast({ title: "下载失败", icon: "none" });
+        }
+        this.setData({ saving: false });
+      };
+      wx.downloadFile({
+        url: downloadOptions.url,
+        timeout: downloadOptions.timeout,
+        header: downloadOptions.header,
+        success: downloadOptions.success,
+        fail: downloadOptions.fail
       });
     } else {
       doSave(source);

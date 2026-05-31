@@ -119,6 +119,7 @@ Page({
       url: `${BASE_URL}/api/convert/upload`,
       filePath: this.data.filePath,
       name: "file",
+      timeout: 120000,
       formData: {
         type: "document",
         sourceFormat: this.data.sourceFormat,
@@ -155,6 +156,18 @@ Page({
     });
   },
 
+  readChunk(fs, filePath, position, length) {
+    return new Promise((resolve, reject) => {
+      fs.readFile({
+        filePath,
+        position,
+        length,
+        success: resolve,
+        fail: reject
+      });
+    });
+  },
+
   // 大文件分片上传（复用视频转换的分片逻辑）
   async chunkedUpload(fileSize) {
     const token = wx.getStorageSync("token");
@@ -169,30 +182,37 @@ Page({
       pageSize: PAGE_SIZES[this.data.pageSizeIndex].value
     };
 
+    let persistentPath = "";
     try {
-      const arrayBuffer = fs.readFileSync(this.data.filePath);
-      const bytes = new Uint8Array(arrayBuffer);
-      const totalChunks = Math.ceil(bytes.length / CHUNK_SIZE);
+      const totalChunks = Math.ceil(fileSize / CHUNK_SIZE);
       const fileId = Date.now().toString(36) + Math.random().toString(36).substr(2, 8).toUpperCase();
+
+      // 将 chooseMessageFile 返回的临时文件复制到持久目录，防止中途被系统清理
+      persistentPath = `${wx.env.USER_DATA_PATH}/upload_${fileId}`;
+      fs.copyFileSync(this.data.filePath, persistentPath);
 
       // 逐片上传
       for (let i = 0; i < totalChunks; i++) {
         this.setData({ progressText: `上传分片 ${i + 1}/${totalChunks}` });
 
         const start = i * CHUNK_SIZE;
-        const end = Math.min(start + CHUNK_SIZE, bytes.length);
-        const chunkBytes = bytes.slice(start, end);
+        const length = Math.min(CHUNK_SIZE, fileSize - start);
+        const chunkResult = await this.readChunk(fs, persistentPath, start, length);
 
         const chunkPath = `${wx.env.USER_DATA_PATH}/chunk_${fileId}_${i}`;
-        fs.writeFileSync(chunkPath, chunkBytes.buffer);
+        fs.writeFileSync(chunkPath, chunkResult.data);
 
         await new Promise((resolve, reject) => {
           wx.uploadFile({
             url: `${BASE_URL}/api/convert/upload-chunk`,
             filePath: chunkPath,
             name: "file",
+            timeout: 120000,
             formData: {
-              ...baseFormData,
+              type: baseFormData.type,
+              sourceFormat: baseFormData.sourceFormat,
+              targetFormat: baseFormData.targetFormat,
+              pageSize: baseFormData.pageSize,
               fileId,
               chunkIndex: String(i),
               totalChunks: String(totalChunks)
@@ -210,7 +230,10 @@ Page({
                 reject(new Error(errMsg));
               }
             },
-            fail: reject
+            fail: (error) => {
+              console.error("document chunk upload failed", error);
+              reject(error);
+            }
           });
         });
 
@@ -231,7 +254,10 @@ Page({
             "Content-Type": "application/json"
           },
           data: {
-            ...baseFormData,
+            type: baseFormData.type,
+            sourceFormat: baseFormData.sourceFormat,
+            targetFormat: baseFormData.targetFormat,
+            pageSize: baseFormData.pageSize,
             fileId,
             totalChunks,
             originalName: this.data.fileName || "document"
@@ -243,7 +269,10 @@ Page({
               reject(new Error((res.data && res.data.message) || "合并失败"));
             }
           },
-          fail: reject
+          fail: (error) => {
+            console.error("document chunk merge failed", error);
+            reject(error);
+          }
         });
       });
 
@@ -255,8 +284,25 @@ Page({
       this.setData({ taskId, progress: 45, progressText: "上传完成，等待处理" });
       this.pollProgress(taskId);
     } catch (err) {
-      wx.showToast({ title: err.message || "上传失败", icon: "none" });
+      console.error("document upload failed", err);
+      let errMsg = "上传失败";
+      if (err.message) {
+        errMsg = err.message;
+      } else if (err.errMsg) {
+        const raw = err.errMsg;
+        if (raw.indexOf("timeout") !== -1 || raw.indexOf("time out") !== -1) {
+          errMsg = "上传超时，请检查网络后重试";
+        } else if (raw.indexOf("position") !== -1) {
+          errMsg = "文件读取异常，请重新选择文件后重试";
+        }
+      }
+      wx.showToast({ title: errMsg, icon: "none" });
       this.setData({ uploading: false, progressText: "" });
+    } finally {
+      // 清理持久化副本
+      if (persistentPath) {
+        try { fs.unlinkSync(persistentPath); } catch (e) { /* ignore */ }
+      }
     }
   },
 

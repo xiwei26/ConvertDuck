@@ -77,20 +77,18 @@ Page({
   },
 
   onChooseAvatar(event) {
-    const userInfo = {
-      ...this.data.userInfo,
+    const userInfo = Object.assign({}, this.data.userInfo, {
       avatarUrl: event.detail.avatarUrl
-    };
+    });
     wx.setStorageSync("userInfo", userInfo);
     this.setData({ userInfo });
   },
 
   onNicknameBlur(event) {
     const nickName = event.detail.value || "转转鸭用户";
-    const userInfo = {
-      ...this.data.userInfo,
+    const userInfo = Object.assign({}, this.data.userInfo, {
       nickName
-    };
+    });
     wx.setStorageSync("userInfo", userInfo);
     this.setData({ userInfo });
   },
