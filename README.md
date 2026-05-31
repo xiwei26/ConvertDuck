@@ -70,7 +70,13 @@
 2. 在 `project.config.json` 中配置你的 `AppID`。
 3. 当前正式 API 域名为 `https://api.xiwei1993.xyz`。正式发布前需在微信公众平台配置 request/uploadFile/downloadFile 合法域名；本地临时联调才可在开发者工具中开启“不校验合法域名”。
 
-### 2. 后端服务
+### 2. 包体积策略
+- 主包仅保留首页、用户中心、结果页、公共组件和公共工具。
+- 图片转换、单位转换、历史记录和视频转 GIF 页面通过 `app.json` 的 `subPackages` 分包加载。
+- `project.config.json` 的 `packOptions.ignore` 会在上传时排除 `server/`、`docs/`、`tests/`、`assets/`、`.superpowers/`、`.cloudbase/`、`README.md` 和 `AGENTS.md`。
+- `assets/` 下的大图当前没有被小程序页面引用；如后续要在小程序内使用图片，请放入实际页面需要的轻量资源，或使用 CDN/远程 HTTPS 资源。
+
+### 3. 后端服务
 1. 进入 `server` 目录：`cd server`
 2. 安装依赖：`npm install`
 3. 配置环境变量：复制 `.env.example` 为 `.env` 并填写相关配置（数据库、Redis 等）。

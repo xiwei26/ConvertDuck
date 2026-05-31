@@ -1,12 +1,40 @@
 {
   "pages": [
     "pages/index/index",
-    "pages/convert-image/convert-image",
-    "pages/convert-video/convert-video",
     "pages/result/result",
-    "pages/history/history",
-    "pages/profile/profile",
-    "pages/unit-convert/unit-convert"
+    "pages/profile/profile"
+  ],
+  "subPackages": [
+    {
+      "root": "pages/convert-image",
+      "pages": [
+        "convert-image"
+      ]
+    },
+    {
+      "root": "pages/unit-convert",
+      "pages": [
+        "unit-convert"
+      ]
+    },
+    {
+      "root": "pages/history",
+      "pages": [
+        "history"
+      ]
+    },
+    {
+      "root": "pages/convert-video",
+      "pages": [
+        "convert-video"
+      ]
+    },
+    {
+      "root": "pages/convert-document",
+      "pages": [
+        "convert-document"
+      ]
+    }
   ],
   "window": {
     "navigationBarTextStyle": "black",

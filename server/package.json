@@ -10,6 +10,7 @@
     "migrate": "knex migrate:latest"
   },
   "dependencies": {
+    "adm-zip": "0.5.16",
     "axios": "1.7.9",
     "bull": "4.16.5",
     "cors": "2.8.5",
@@ -26,6 +27,7 @@
     "multer": "1.4.5-lts.1",
     "mysql2": "3.11.5",
     "node-cron": "3.0.3",
+    "pdf-lib": "1.17.1",
     "sharp": "0.33.5",
     "uuid": "11.0.3"
   }

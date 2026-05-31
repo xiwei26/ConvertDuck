@@ -18,9 +18,10 @@ Page({
       },
       {
         title: "文档转换",
-        desc: "PDF / Word",
+        desc: "PDF / Word / Excel / PPT",
         icon: "📄",
-        enabled: false
+        path: "/pages/convert-document/convert-document",
+        enabled: true
       },
       {
         title: "音频转换",
@@ -32,6 +33,7 @@ Page({
     quickEntrances: [
       { title: "最近记录", icon: "🕘", path: "/pages/history/history" },
       { title: "图片压缩", icon: "🪄", path: "/pages/convert-image/convert-image" },
+      { title: "文档转PDF", icon: "📄", path: "/pages/convert-document/convert-document" },
       { title: "单位转换", icon: "🔄", path: "/pages/unit-convert/unit-convert" }
     ]
   },

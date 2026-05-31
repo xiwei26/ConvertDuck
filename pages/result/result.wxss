@@ -29,6 +29,40 @@ page {
   font-size: 26rpx;
 }
 
+.result-document {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 400rpx;
+  gap: 20rpx;
+}
+
+.doc-icon {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 24rpx;
+  background: #FFF3CD;
+  text-align: center;
+  line-height: 120rpx;
+  font-size: 64rpx;
+}
+
+.doc-info {
+  text-align: center;
+}
+
+.doc-format {
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.doc-tip {
+  margin-top: 8rpx;
+  color: #A1887F;
+  font-size: 24rpx;
+}
+
 .action-area {
   margin-top: 34rpx;
 }
