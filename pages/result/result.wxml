@@ -1,0 +1,20 @@
+<navigation-bar title="转换结果" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
+<view class="page-shell result-page">
+  <view class="duck-nav-space"></view>
+
+  <view class="duck-section">
+    <view class="result-panel">
+      <image wx:if="{{isImageLike}}" class="result-preview" src="{{filePath || fileUrl}}" mode="aspectFit"></image>
+      <video wx:else class="result-video" src="{{fileUrl || filePath}}" controls></video>
+      <view class="result-meta">已生成 {{formatText}} 文件</view>
+    </view>
+  </view>
+
+  <view class="duck-section action-area">
+    <button class="duck-primary-btn" loading="{{saving}}" bindtap="saveFile">保存到本地</button>
+  </view>
+
+  <view class="duck-section ad-wrap">
+    <view class="ad-placeholder">广告位</view>
+  </view>
+</view>

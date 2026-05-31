@@ -1,0 +1,112 @@
+page {
+  height: 100vh;
+}
+
+.scrollarea {
+  height: 100vh;
+  background: #FFF8E1;
+}
+
+.convert-page {
+  padding-bottom: 56rpx;
+}
+
+.upload-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 520rpx;
+  border: 3rpx dashed #FFD54F;
+  border-radius: 28rpx;
+  background: #FFFFFF;
+  overflow: hidden;
+}
+
+.preview-image {
+  width: 100%;
+  height: 520rpx;
+}
+
+.upload-empty {
+  text-align: center;
+}
+
+.upload-icon {
+  width: 108rpx;
+  height: 108rpx;
+  margin: 0 auto 24rpx;
+  border-radius: 54rpx;
+  background: #FFC107;
+  color: #3E2723;
+  font-size: 64rpx;
+  line-height: 100rpx;
+  font-weight: 600;
+}
+
+.upload-title {
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.upload-tip {
+  margin-top: 12rpx;
+  color: #A1887F;
+  font-size: 24rpx;
+}
+
+.setting-card {
+  margin-top: 28rpx;
+  padding: 30rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+}
+
+.setting-title {
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.format-row {
+  display: flex;
+  gap: 18rpx;
+  margin-top: 22rpx;
+}
+
+.format-chip {
+  flex: 1;
+  height: 76rpx;
+  border: 2rpx solid #FFE082;
+  border-radius: 38rpx;
+  color: #8D6E63;
+  text-align: center;
+  line-height: 72rpx;
+  font-weight: 700;
+}
+
+.format-chip.active {
+  border-color: #FFC107;
+  background: #FFC107;
+  color: #3E2723;
+}
+
+.quality-title {
+  margin-top: 36rpx;
+}
+
+.quality-line {
+  display: flex;
+  justify-content: space-between;
+  margin: 18rpx 0 6rpx;
+  color: #8D6E63;
+  font-size: 24rpx;
+}
+
+.action-area {
+  margin-top: 34rpx;
+}
+
+.hidden-canvas {
+  position: fixed;
+  left: -9999rpx;
+  top: -9999rpx;
+}

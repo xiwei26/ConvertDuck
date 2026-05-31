@@ -1,0 +1,41 @@
+<navigation-bar title="图片转换" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page-shell convert-page">
+    <view class="duck-nav-space"></view>
+
+    <view class="duck-section">
+      <view class="upload-panel" bindtap="chooseImage">
+        <image wx:if="{{imagePath}}" class="preview-image" src="{{imagePath}}" mode="aspectFit"></image>
+        <view wx:else class="upload-empty">
+          <view class="upload-icon">+</view>
+          <view class="upload-title">选择图片</view>
+          <view class="upload-tip">支持 PNG、JPG、WEBP 等常见格式</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="duck-section">
+      <view class="setting-card">
+        <view class="setting-title">目标格式</view>
+        <view class="format-row">
+          <block wx:for="{{formats}}" wx:key="value">
+            <view class="format-chip {{targetFormat === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="selectFormat">{{item.label}}</view>
+          </block>
+        </view>
+
+        <view class="setting-title quality-title">压缩质量</view>
+        <view class="quality-line">
+          <text>清晰</text>
+          <text>{{quality}}%</text>
+        </view>
+        <slider min="10" max="100" step="5" value="{{quality}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onQualityChange" />
+      </view>
+    </view>
+
+    <view class="duck-section action-area">
+      <button class="duck-primary-btn" loading="{{converting}}" bindtap="startConvert">开始转换</button>
+    </view>
+
+    <canvas class="hidden-canvas" canvas-id="convertCanvas" style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;"></canvas>
+  </view>
+</scroll-view>

@@ -1,0 +1,121 @@
+page {
+  height: 100vh;
+}
+
+.scrollarea {
+  height: 100vh;
+  background: #FFF8E1;
+}
+
+.profile-page {
+  padding-bottom: 56rpx;
+}
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  padding: 30rpx;
+  border-radius: 28rpx;
+  background: #FFFFFF;
+}
+
+.avatar-button {
+  width: 116rpx;
+  height: 116rpx;
+  margin-right: 24rpx;
+  overflow: hidden;
+  border-radius: 58rpx;
+}
+
+.avatar {
+  width: 116rpx;
+  height: 116rpx;
+  background: #FFF3CD;
+}
+
+.avatar-fallback {
+  color: #3E2723;
+  text-align: center;
+  line-height: 116rpx;
+  font-size: 42rpx;
+  font-weight: 900;
+}
+
+.profile-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.nickname-input {
+  height: 48rpx;
+  color: #3E2723;
+  font-size: 32rpx;
+  font-weight: 800;
+}
+
+.login-status {
+  margin-top: 10rpx;
+  color: #A1887F;
+  font-size: 24rpx;
+}
+
+.login-btn {
+  min-width: 146rpx;
+  height: 64rpx;
+  border-radius: 32rpx;
+  background: #FFC107;
+  color: #3E2723;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 64rpx;
+}
+
+.stats-wrap {
+  margin-top: 28rpx;
+}
+
+.stats-card {
+  padding: 36rpx 30rpx;
+  border-radius: 28rpx;
+  background: #FF9800;
+  color: #FFFFFF;
+}
+
+.stats-number {
+  font-size: 64rpx;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.stats-label {
+  margin-top: 14rpx;
+  font-size: 26rpx;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 128rpx;
+  margin-top: 28rpx;
+  padding: 26rpx 30rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+}
+
+.menu-title {
+  color: #3E2723;
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.menu-desc {
+  margin-top: 8rpx;
+  color: #A1887F;
+  font-size: 24rpx;
+}
+
+.menu-arrow {
+  color: #FF9800;
+  font-size: 48rpx;
+}

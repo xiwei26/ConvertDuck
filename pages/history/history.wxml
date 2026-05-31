@@ -1,0 +1,23 @@
+<navigation-bar title="历史记录" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page-shell history-page">
+    <view class="duck-nav-space"></view>
+
+    <view class="duck-section">
+      <view wx:if="{{loading}}" class="empty-card">加载中...</view>
+      <view wx:elif="{{records.length === 0}}" class="empty-card">暂无转换记录</view>
+      <block wx:if="{{!loading && records.length > 0}}">
+        <block wx:for="{{records}}" wx:key="id">
+        <view class="record-item" data-item="{{item}}" bindtap="openRecord">
+          <view class="record-icon">{{item.type === 'video' ? '🎬' : '🖼'}}</view>
+          <view class="record-main">
+            <view class="record-title">{{item.name || item.formatName}}</view>
+            <view class="record-desc">{{item.createdAt}} · {{item.format}}</view>
+          </view>
+          <view class="record-status">{{item.statusText}}</view>
+        </view>
+      </block>
+    </block>
+    </view>
+  </view>
+</scroll-view>

@@ -1,0 +1,55 @@
+<navigation-bar title="视频转换" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page-shell video-page">
+    <view class="duck-nav-space"></view>
+
+    <view class="duck-section">
+      <view class="video-picker" bindtap="chooseVideo">
+        <video wx:if="{{videoPath}}" class="video-preview" src="{{videoPath}}" controls></video>
+        <view wx:else class="video-empty">
+          <view class="video-icon">▶</view>
+          <view class="video-title">选择视频</view>
+          <view class="video-tip">将自动限制裁剪时长最长 10 秒</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="duck-section">
+      <view class="setting-card">
+        <view class="setting-title">参数设置</view>
+
+        <view class="setting-row">
+          <view>
+            <view class="row-label">裁剪时长</view>
+            <view class="row-desc">最长 10 秒</view>
+          </view>
+          <view class="row-value">{{duration}} 秒</view>
+        </view>
+        <slider min="1" max="10" step="1" value="{{duration}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onDurationChange" />
+
+        <view class="setting-row spacer">
+          <view class="row-label">分辨率</view>
+          <picker mode="selector" range="{{resolutions}}" value="{{resolutionIndex}}" bindchange="onResolutionChange">
+            <view class="picker-value">{{resolutions[resolutionIndex]}}</view>
+          </picker>
+        </view>
+
+        <view class="setting-row">
+          <view class="row-label">帧率</view>
+          <picker mode="selector" range="{{frameRates}}" value="{{frameRateIndex}}" bindchange="onFrameRateChange">
+            <view class="picker-value">{{frameRates[frameRateIndex]}} fps</view>
+          </picker>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{taskId}}" class="duck-section progress-wrap">
+      <view class="progress-text">转换进度 {{progress}}%</view>
+      <progress percent="{{progress}}" stroke-width="8" activeColor="#FFC107" backgroundColor="#FFE082" border-radius="8" />
+    </view>
+
+    <view class="duck-section action-area">
+      <button class="duck-primary-btn" loading="{{uploading}}" bindtap="startUpload">上传并转换</button>
+    </view>
+  </view>
+</scroll-view>

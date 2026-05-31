@@ -1,0 +1,49 @@
+const { request } = require("../../utils/request");
+
+Page({
+  data: {
+    loading: true,
+    records: []
+  },
+
+  onShow() {
+    this.fetchHistory();
+  },
+
+  fetchHistory() {
+    this.setData({ loading: true });
+    request({ url: "/api/history?limit=10" })
+      .then((data) => {
+        const list = data.data || data.list || [];
+        const records = list.slice(0, 10).map((item) => ({
+          id: item.id,
+          type: item.type || "image",
+          name: item.name || "转换文件",
+          formatName: `${(item.format || "").toUpperCase()} 转换`,
+          format: (item.format || "").toUpperCase(),
+          url: item.url || item.fileUrl || "",
+          status: item.status || "success",
+          statusText: item.status === "failed" ? "失败" : "完成",
+          createdAt: item.createdAt || item.created_at || ""
+        }));
+        this.setData({ records });
+      })
+      .catch(() => {
+        this.setData({ records: [] });
+      })
+      .finally(() => {
+        this.setData({ loading: false });
+      });
+  },
+
+  openRecord(event) {
+    const item = event.currentTarget.dataset.item;
+    if (!item.url) {
+      wx.showToast({ title: "记录暂无文件", icon: "none" });
+      return;
+    }
+    wx.navigateTo({
+      url: `/pages/result/result?type=${item.type}&format=${item.format.toLowerCase()}&url=${encodeURIComponent(item.url)}`
+    });
+  }
+});

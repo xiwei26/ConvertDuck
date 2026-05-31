@@ -1,0 +1,23 @@
+const path = require('path');
+const dotenv = require('dotenv');
+
+// 读取 server/.env 中的运行配置。
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+module.exports = {
+  port: Number(process.env.PORT || 3000),
+  db: {
+    host: process.env.DB_HOST || 'localhost',
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASSWORD || '',
+    database: process.env.DB_NAME || 'convertduck'
+  },
+  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
+  jwtSecret: process.env.JWT_SECRET || 'your-jwt-secret-here',
+  wx: {
+    appid: process.env.WX_APPID || '',
+    secret: process.env.WX_SECRET || ''
+  },
+  uploadDir: path.resolve(__dirname, '../../tmp/uploads'),
+  outputDir: path.resolve(__dirname, '../../tmp/outputs')
+};

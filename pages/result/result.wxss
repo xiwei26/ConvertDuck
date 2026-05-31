@@ -1,0 +1,38 @@
+page {
+  min-height: 100vh;
+  background: #FFF8E1;
+}
+
+.result-page {
+  padding-bottom: 56rpx;
+}
+
+.result-panel {
+  padding: 28rpx;
+  border-radius: 28rpx;
+  background: #FFFFFF;
+  box-shadow: 0 12rpx 36rpx rgba(121, 85, 72, 0.08);
+}
+
+.result-preview,
+.result-video {
+  width: 100%;
+  height: 620rpx;
+  border-radius: 20rpx;
+  background: #FFF8E1;
+}
+
+.result-meta {
+  margin-top: 22rpx;
+  color: #8D6E63;
+  text-align: center;
+  font-size: 26rpx;
+}
+
+.action-area {
+  margin-top: 34rpx;
+}
+
+.ad-wrap {
+  margin-top: 34rpx;
+}

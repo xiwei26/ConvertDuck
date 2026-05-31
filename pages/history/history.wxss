@@ -1,0 +1,70 @@
+page {
+  height: 100vh;
+}
+
+.scrollarea {
+  height: 100vh;
+  background: #FFF8E1;
+}
+
+.history-page {
+  padding-bottom: 48rpx;
+}
+
+.empty-card {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 220rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  color: #A1887F;
+}
+
+.record-item {
+  display: flex;
+  align-items: center;
+  min-height: 138rpx;
+  margin-bottom: 18rpx;
+  padding: 22rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+}
+
+.record-icon {
+  width: 76rpx;
+  height: 76rpx;
+  margin-right: 22rpx;
+  border-radius: 38rpx;
+  background: #FFF3CD;
+  text-align: center;
+  line-height: 76rpx;
+  font-size: 34rpx;
+}
+
+.record-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.record-title {
+  overflow: hidden;
+  color: #3E2723;
+  font-size: 28rpx;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-desc {
+  margin-top: 10rpx;
+  color: #A1887F;
+  font-size: 22rpx;
+}
+
+.record-status {
+  margin-left: 18rpx;
+  color: #FF9800;
+  font-size: 24rpx;
+  font-weight: 700;
+}

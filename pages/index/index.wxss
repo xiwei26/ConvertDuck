@@ -1,0 +1,232 @@
+page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.scrollarea {
+  flex: 1;
+  overflow-y: hidden;
+  background: #FFF8E1;
+}
+
+.index-page {
+  padding-bottom: 48rpx;
+}
+
+.hero {
+  padding-bottom: 34rpx;
+}
+
+.hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.hero-title {
+  font-size: 58rpx;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #3E2723;
+}
+
+/* 纯 CSS 小黄鸭标题图标 */
+.title-duck {
+  position: relative;
+  flex: 0 0 60rpx;
+  width: 60rpx;
+  height: 60rpx;
+  transform-origin: 50% 78%;
+  animation: duck-float 2.4s ease-in-out infinite;
+}
+
+.duck-body {
+  position: absolute;
+  left: 6rpx;
+  bottom: 4rpx;
+  width: 48rpx;
+  height: 44rpx;
+  border-radius: 50% 52% 46% 48%;
+  background: #FFC107;
+  box-shadow: inset -5rpx -6rpx 0 rgba(255, 152, 0, 0.18);
+}
+
+/* 小翅膀 */
+.duck-wing {
+  position: absolute;
+  left: 11rpx;
+  top: 23rpx;
+  width: 24rpx;
+  height: 16rpx;
+  border-radius: 50% 46% 56% 44%;
+  background: rgba(255, 255, 255, 0.28);
+  transform: rotate(-12deg);
+}
+
+/* 小眼睛 */
+.duck-eye {
+  position: absolute;
+  top: 13rpx;
+  right: 14rpx;
+  width: 6rpx;
+  height: 6rpx;
+  border-radius: 50%;
+  background: #3E2723;
+}
+
+/* 橙色小嘴巴 */
+.duck-beak {
+  position: absolute;
+  top: 19rpx;
+  right: -7rpx;
+  width: 17rpx;
+  height: 10rpx;
+  border-radius: 3rpx 10rpx 10rpx 3rpx;
+  background: #FF9800;
+}
+
+.duck-beak::after {
+  content: "";
+  position: absolute;
+  left: 1rpx;
+  bottom: 1rpx;
+  width: 13rpx;
+  height: 2rpx;
+  border-radius: 999rpx;
+  background: rgba(121, 85, 72, 0.28);
+}
+
+@keyframes duck-float {
+  0% {
+    transform: translateY(0) rotate(-4deg);
+  }
+  25% {
+    transform: translateY(-3rpx) rotate(5deg);
+  }
+  50% {
+    transform: translateY(1rpx) rotate(-2deg);
+  }
+  75% {
+    transform: translateY(-2rpx) rotate(4deg);
+  }
+  100% {
+    transform: translateY(0) rotate(-4deg);
+  }
+}
+
+.hero-subtitle {
+  margin-top: 14rpx;
+  color: #8D6E63;
+  font-size: 28rpx;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  height: 92rpx;
+  margin-top: 34rpx;
+  padding: 0 28rpx;
+  border-radius: 46rpx;
+  background: #FFFFFF;
+  box-shadow: 0 12rpx 34rpx rgba(121, 85, 72, 0.08);
+}
+
+.search-icon {
+  width: 42rpx;
+  color: #FF9800;
+  font-size: 34rpx;
+}
+
+.search-box input {
+  flex: 1;
+  height: 92rpx;
+  color: #3E2723;
+  font-size: 28rpx;
+}
+
+.placeholder {
+  color: #BCAAA4;
+}
+
+.section-title {
+  margin: 20rpx 0 18rpx;
+  font-size: 32rpx;
+  font-weight: 800;
+  color: #3E2723;
+}
+
+.category-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20rpx;
+}
+
+.category-card {
+  position: relative;
+  min-height: 198rpx;
+  padding: 28rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  box-shadow: 0 12rpx 36rpx rgba(121, 85, 72, 0.08);
+}
+
+.category-card.is-disabled {
+  opacity: 0.56;
+  filter: grayscale(1);
+}
+
+.category-icon {
+  font-size: 52rpx;
+  line-height: 1;
+}
+
+.category-title {
+  margin-top: 22rpx;
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.category-desc {
+  margin-top: 8rpx;
+  color: #A1887F;
+  font-size: 22rpx;
+}
+
+.coming-badge {
+  position: absolute;
+  top: 20rpx;
+  right: 18rpx;
+  padding: 8rpx 14rpx;
+  border-radius: 999rpx;
+  background: #EFE7E3;
+  color: #8D6E63;
+  font-size: 20rpx;
+}
+
+.quick-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16rpx;
+}
+
+.quick-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 148rpx;
+  border-radius: 22rpx;
+  background: #FFFFFF;
+  color: #5D4037;
+  font-size: 24rpx;
+}
+
+.quick-icon {
+  margin-bottom: 12rpx;
+  font-size: 36rpx;
+}
+
+.bottom-space {
+  margin-top: 34rpx;
+}

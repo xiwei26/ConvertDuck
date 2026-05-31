@@ -1,0 +1,37 @@
+<navigation-bar title="用户中心" back="{{false}}" color="black" background="#FFF8E1"></navigation-bar>
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page-shell profile-page">
+    <view class="duck-nav-space"></view>
+
+    <view class="duck-section">
+      <view class="profile-card">
+        <button class="avatar-button" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+          <image wx:if="{{userInfo.avatarUrl}}" class="avatar" src="{{userInfo.avatarUrl}}" mode="aspectFill"></image>
+          <view wx:else class="avatar avatar-fallback">鸭</view>
+        </button>
+        <view class="profile-main">
+          <input class="nickname-input" type="nickname" value="{{userInfo.nickName}}" placeholder="点击填写昵称" bindblur="onNicknameBlur" />
+          <view class="login-status">{{token ? '已登录' : '未登录'}}</view>
+        </view>
+        <button class="login-btn" loading="{{loggingIn}}" bindtap="handleLogin">微信登录</button>
+      </view>
+    </view>
+
+    <view class="duck-section stats-wrap">
+      <view class="stats-card">
+        <view class="stats-number">{{stats.totalConversions}}</view>
+        <view class="stats-label">累计转换次数</view>
+      </view>
+    </view>
+
+    <view class="duck-section">
+      <view class="menu-item" bindtap="goHistory">
+        <view>
+          <view class="menu-title">历史记录</view>
+          <view class="menu-desc">查看最近 10 条转换结果</view>
+        </view>
+        <view class="menu-arrow">›</view>
+      </view>
+    </view>
+  </view>
+</scroll-view>

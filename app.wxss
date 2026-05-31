@@ -1,0 +1,90 @@
+/** 全局主题：转转鸭暖黄色体系 */
+page {
+  min-height: 100vh;
+  background: #FFF8E1;
+  color: #3E2723;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 28rpx;
+}
+
+view,
+text,
+button,
+input,
+slider,
+image,
+canvas {
+  box-sizing: border-box;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  line-height: 1;
+}
+
+button::after {
+  border: 0;
+}
+
+.page-shell {
+  min-height: 100vh;
+  background: #FFF8E1;
+}
+
+.duck-nav-space {
+  height: 176rpx;
+}
+
+.duck-section {
+  padding: 0 32rpx;
+}
+
+.duck-card {
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  box-shadow: 0 12rpx 36rpx rgba(121, 85, 72, 0.08);
+}
+
+.duck-primary-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 96rpx;
+  border-radius: 48rpx;
+  background: #FFC107;
+  color: #3E2723;
+  font-weight: 700;
+  font-size: 30rpx;
+}
+
+.duck-secondary-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 88rpx;
+  border-radius: 44rpx;
+  background: #FFF3CD;
+  color: #FF9800;
+  font-weight: 700;
+  font-size: 28rpx;
+}
+
+.duck-muted {
+  color: #A1887F;
+}
+
+.ad-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 148rpx;
+  border: 2rpx dashed #FFD54F;
+  border-radius: 20rpx;
+  background: rgba(255, 193, 7, 0.12);
+  color: #B08A00;
+  font-size: 24rpx;
+}
