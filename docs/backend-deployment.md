@@ -20,7 +20,8 @@ https://api.xiwei1993.xyz
 
 - Ubuntu 22.04 LTS 或 Ubuntu 24.04 LTS
 - 1 核 2G 起步，视频转 GIF 建议 2 核 4G 起步
-- 系统磁盘建议 40GB 起步
+- 文档转换（LibreOffice）建议 2 核 4G 起步，LibreOffice 运行时内存占用约 200-400MB
+- 系统磁盘建议 40GB 起步（LibreOffice 安装约需 500MB）
 - 云服务器安全组放行 TCP `80`、`443` 端口；如果需要临时联调，也可以短期开启 TCP `3000` 端口
 
 登录服务器：
@@ -130,6 +131,40 @@ apt install -y ffmpeg
 ffmpeg -version
 ```
 
+## 5.1 安装 LibreOffice（文档转换必需）
+
+文档转换功能（Word/Excel/PPT → PDF）依赖 LibreOffice 的 headless 模式：
+
+```bash
+apt install -y libreoffice-impress libreoffice-calc libreoffice-writer
+```
+
+确认安装成功：
+
+```bash
+libreoffice --version
+```
+
+建议看到 `LibreOffice 7.x` 或更高版本。
+
+> **注意**：完整安装 `libreoffice` 会包含 GUI 和大量字体包，占用约 500MB 磁盘。如果服务器磁盘紧张，只安装核心组件即可（如上方的 `libreoffice-writer`、`libreoffice-calc`、`libreoffice-impress`）。
+
+## 5.2 安装 poppler-utils（PDF 转图片必需）
+
+PDF 转图片功能依赖 `pdftoppm` 工具，它包含在 `poppler-utils` 包中：
+
+```bash
+apt install -y poppler-utils
+```
+
+确认安装成功：
+
+```bash
+pdftoppm -v
+```
+
+> **说明**：如果服务器不需要 PDF 转图片功能，可以跳过此步。缺少 `pdftoppm` 时，PDF→PNG/JPG 转换会返回错误提示，其他功能不受影响。
+
 ## 6. 拉取项目代码
 
 选择一个部署目录：
@@ -162,6 +197,8 @@ npm install
 ```
 
 如果安装 `sharp` 较慢，可以先重试一次。服务器网络较差时，建议换 npm 镜像源后再装。
+
+新增的文档转换功能依赖 `pdf-lib` 和 `adm-zip`，它们会在 `npm install` 时一并安装，无需额外操作。
 
 ## 8. 配置环境变量
 
@@ -244,6 +281,15 @@ npm run worker
 ```
 
 确认没有 Redis 或 FFmpeg 报错后，按 `Ctrl+C` 停掉 Worker。
+
+测试文档转换依赖是否就绪：
+
+```bash
+libreoffice --version
+pdftoppm -v
+```
+
+如果 LibreOffice 未安装，Worker 启动不会报错，但文档转换任务会失败并提示"LibreOffice 未安装"。
 
 ## 11. 用 PM2 常驻运行
 
@@ -489,7 +535,29 @@ pm2 logs convertduck-worker
 
 如果服务器 CPU 太弱，视频转 GIF 可能超时。可以先用更短的视频测试。
 
-### 17.5 上传失败或下载文件过期
+### 17.5 文档转换失败
+
+文档转换依赖 LibreOffice 和 poppler-utils，逐项检查：
+
+```bash
+# 检查 LibreOffice 是否安装
+libreoffice --version
+
+# 检查 poppler-utils 是否安装（PDF 转图片需要）
+pdftoppm -v
+
+# 查看 Worker 日志中的具体错误
+pm2 logs convertduck-worker
+```
+
+常见原因：
+
+- **"LibreOffice 未安装"**：需要执行 `apt install -y libreoffice-writer libreoffice-calc libreoffice-impress`
+- **PDF 转图片失败**：需要执行 `apt install -y poppler-utils`
+- **LibreOffice 转换超时**：文档过大或服务器 CPU 不足，Worker 超时已设为 120 秒
+- **LibreOffice 并发冲突**：Worker 已限制为单任务执行，避免 LibreOffice 多实例冲突
+
+### 17.6 上传失败或下载文件过期
 
 后端临时文件目录在：
 
