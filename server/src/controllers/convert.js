@@ -160,6 +160,18 @@ async function uploadMerge(req, res, next) {
 
     // 模拟 req.file
     req.file = mergedFile;
+
+    req.body = {
+      type,
+      sourceFormat,
+      targetFormat,
+      startTime,
+      duration,
+      width,
+      fps,
+      pageSize
+    };
+
     return await createConvertJob(req, res, mergedFile);
   } catch (error) {
     return next(error);
