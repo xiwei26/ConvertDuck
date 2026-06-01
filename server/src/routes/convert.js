@@ -34,6 +34,8 @@ const chunkUpload = multer({
 
 const router = express.Router();
 
+router.get('/audit-media/:filename', convertController.auditMedia);
+router.post('/check-image', auth, upload.single('file'), convertController.checkImage);
 router.post('/upload', auth, upload.single('file'), convertController.upload);
 router.post('/upload-chunk', auth, chunkUpload.single('file'), convertController.uploadChunk);
 router.post('/upload-merge', auth, express.json(), convertController.uploadMerge);

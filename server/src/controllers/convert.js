@@ -4,6 +4,11 @@ const { v4: uuidv4 } = require('uuid');
 const Joi = require('joi');
 const Queue = require('bull');
 const config = require('../config');
+const wechat = require('../services/wechat');
+const {
+  createAuditMediaToken,
+  verifyAuditMediaToken
+} = require('../utils/wechatContentSecurity');
 
 const convertQueue = new Queue('convert', config.redisUrl, {
   defaultJobOptions: {
@@ -64,6 +69,11 @@ function getSourceFormat(file) {
   return path.extname(file.originalname).replace('.', '').toLowerCase();
 }
 
+function getAuditMediaUrl(file) {
+  const token = createAuditMediaToken(file.filename, config.jwtSecret);
+  return `${config.publicBaseUrl}/api/convert/audit-media/${encodeURIComponent(file.filename)}?token=${token}`;
+}
+
 // 校验上传文件大小、MIME 类型和转换参数，创建 Bull 转换任务。
 async function upload(req, res, next) {
   try {
@@ -71,6 +81,54 @@ async function upload(req, res, next) {
       return res.status(400).json({ message: '请上传文件' });
     }
     return await createConvertJob(req, res, req.file);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+// 图片功能审核：先调用微信内容安全接口，安全后小程序才继续本地转换。
+async function checkImage(req, res, next) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: '请上传图片' });
+    }
+
+    if (!allowedImageMime.has(req.file.mimetype)) {
+      fs.unlink(req.file.path, () => {});
+      return res.status(400).json({ message: '不支持的图片类型' });
+    }
+
+    if (req.file.size > IMAGE_MAX_SIZE) {
+      fs.unlink(req.file.path, () => {});
+      return res.status(400).json({ message: '图片不能超过10MB' });
+    }
+
+    await wechat.checkImageContent(req.file.path);
+    fs.unlink(req.file.path, () => {});
+    return res.json({ safe: true });
+  } catch (error) {
+    if (req.file && req.file.path) fs.unlink(req.file.path, () => {});
+    return next(error);
+  }
+}
+
+async function auditMedia(req, res, next) {
+  try {
+    const filename = path.basename(req.params.filename || '');
+    if (!filename || filename !== req.params.filename) {
+      return res.status(400).json({ message: '无效文件' });
+    }
+
+    if (!verifyAuditMediaToken(filename, req.query.token, config.jwtSecret)) {
+      return res.status(403).json({ message: '无权访问' });
+    }
+
+    const filePath = path.join(config.uploadDir, filename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ message: '文件不存在' });
+    }
+
+    return res.sendFile(filePath);
   } catch (error) {
     return next(error);
   }
@@ -230,6 +288,15 @@ async function createConvertJob(req, res, file) {
       return res.status(400).json({ message: '当前仅支持视频转GIF' });
     }
 
+    let securityAudit = null;
+    if (isVideo) {
+      securityAudit = await wechat.submitMediaContentCheck({
+        mediaUrl: getAuditMediaUrl(file),
+        mediaType: config.wx.videoMediaType,
+        openid: req.user.openid
+      });
+    }
+
     // 文档转换校验
     if (isDoc) {
       const sourceFormat = value.sourceFormat || getSourceFormat(file);
@@ -266,7 +333,8 @@ async function createConvertJob(req, res, file) {
         width: value.width,
         fps: value.fps,
         pageSize: value.pageSize
-      }
+      },
+      securityAudit
     });
 
     return res.status(202).json({
@@ -325,6 +393,8 @@ async function download(req, res, next) {
 }
 
 module.exports = {
+  checkImage,
+  auditMedia,
   upload,
   uploadChunk,
   uploadMerge,

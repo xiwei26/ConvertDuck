@@ -16,8 +16,10 @@ module.exports = {
   jwtSecret: process.env.JWT_SECRET || 'your-jwt-secret-here',
   wx: {
     appid: process.env.WX_APPID || '',
-    secret: process.env.WX_SECRET || ''
+    secret: process.env.WX_SECRET || '',
+    videoMediaType: Number(process.env.WECHAT_VIDEO_MEDIA_TYPE || 2)
   },
+  publicBaseUrl: process.env.PUBLIC_BASE_URL || 'https://api.xiwei1993.xyz',
   uploadDir: path.resolve(__dirname, '../../tmp/uploads'),
   outputDir: path.resolve(__dirname, '../../tmp/outputs')
 };
