@@ -1,0 +1,37 @@
+const assert = require("assert");
+
+const {
+  assertImageContentSafe,
+  createAuditMediaToken,
+  verifyAuditMediaToken,
+  shouldRefreshAccessToken
+} = require("../server/src/utils/wechatContentSecurity");
+
+assert.doesNotThrow(() => assertImageContentSafe({ errcode: 0 }));
+assert.doesNotThrow(() => assertImageContentSafe({
+  errcode: 0,
+  result: { suggest: "pass" }
+}));
+
+assert.throws(
+  () => assertImageContentSafe({ errcode: 87014, errmsg: "risky content" }),
+  (error) => error.status === 400 && error.message === "图片含违规信息"
+);
+
+assert.throws(
+  () => assertImageContentSafe({
+    errcode: 0,
+    result: { suggest: "risky", label: 100 }
+  }),
+  (error) => error.status === 400 && error.message === "图片含违规信息"
+);
+
+assert.strictEqual(shouldRefreshAccessToken({ errcode: 40001 }), true);
+assert.strictEqual(shouldRefreshAccessToken({ errcode: 42001 }), true);
+assert.strictEqual(shouldRefreshAccessToken({ errcode: 87014 }), false);
+
+const token = createAuditMediaToken("video.mp4", "secret");
+assert.strictEqual(verifyAuditMediaToken("video.mp4", token, "secret"), true);
+assert.strictEqual(verifyAuditMediaToken("other.mp4", token, "secret"), false);
+
+console.log("wechat content security helpers ok");

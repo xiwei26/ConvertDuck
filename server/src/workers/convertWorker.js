@@ -12,7 +12,7 @@ const convertQueue = new Queue('convert', config.redisUrl, {
       type: 'fixed',
       delay: 2000
     },
-    timeout: 60000,
+    timeout: 120000,
     removeOnComplete: false,
     removeOnFail: false
   }
@@ -20,10 +20,10 @@ const convertQueue = new Queue('convert', config.redisUrl, {
 
 const redis = new Redis(config.redisUrl);
 
-// Bull Worker：单用户同时只允许 1 个任务，任务超时 60 秒，失败自动重试 1 次。
+// Bull Worker：单用户同时只允许 1 个任务，失败自动重试 1 次。
 convertQueue.process(1, async (job) => {
   const lockKey = `convertduck:lock:user:${job.data.userId}`;
-  const locked = await redis.set(lockKey, String(job.id), 'NX', 'EX', 60);
+  const locked = await redis.set(lockKey, String(job.id), 'NX', 'EX', 120);
 
   if (!locked) {
     throw new Error('同一用户同时只能处理一个任务');
@@ -32,9 +32,23 @@ convertQueue.process(1, async (job) => {
   try {
     await job.progress(5);
 
-    const result = await converter.videoToGif(job.data.file.path, job.data.options, async (progress) => {
-      await job.progress(Math.max(5, Math.min(progress, 95)));
-    });
+    const { type } = job.data.options;
+
+    let result;
+
+    if (type === 'video') {
+      // 视频转换：使用 FFmpeg
+      result = await converter.videoToGif(job.data.file.path, job.data.options, async (progress) => {
+        await job.progress(Math.max(5, Math.min(progress, 95)));
+      });
+    } else if (type === 'document') {
+      // 文档转换：使用 LibreOffice / pdf-lib
+      result = await converter.convertDocument(job.data.file.path, job.data.options, async (progress) => {
+        await job.progress(Math.max(5, Math.min(progress, 95)));
+      });
+    } else {
+      throw new Error(`不支持的转换类型: ${type}`);
+    }
 
     await knex.transaction(async (trx) => {
       await trx('conversion_history').insert({

@@ -1,0 +1,52 @@
+<navigation-bar title="文档转换" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
+<scroll-view class="scrollarea" scroll-y type="list">
+  <view class="page-shell doc-page">
+    <view class="duck-nav-space"></view>
+
+    <view class="duck-section">
+      <view class="upload-panel" bindtap="chooseDocument">
+        <view wx:if="{{filePath}}" class="file-info">
+          <view class="file-icon">📄</view>
+          <view class="file-detail">
+            <view class="file-name">{{fileName}}</view>
+            <view class="file-size">{{fileSizeText}}</view>
+          </view>
+          <view class="file-change">重新选择</view>
+        </view>
+        <view wx:else class="upload-empty">
+          <view class="upload-icon">+</view>
+          <view class="upload-title">选择文档</view>
+          <view class="upload-tip">支持 PDF、Word、Excel、PPT 格式</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="duck-section">
+      <view class="setting-card">
+        <view class="setting-title">目标格式</view>
+        <view class="format-row">
+          <block wx:for="{{targetFormats}}" wx:key="value">
+            <view class="format-chip {{targetFormat === item.value ? 'active' : ''}}" data-value="{{item.value}}" bindtap="selectFormat">{{item.label}}</view>
+          </block>
+        </view>
+
+        <view wx:if="{{targetFormat === 'pdf'}}" class="setting-title quality-title">PDF 选项</view>
+        <view wx:if="{{targetFormat === 'pdf'}}" class="option-row">
+          <view class="row-label">页面大小</view>
+          <picker mode="selector" range="{{pageSizes}}" range-key="label" value="{{pageSizeIndex}}" bindchange="onPageSizeChange">
+            <view class="picker-value">{{pageSizes[pageSizeIndex].label}}</view>
+          </picker>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{taskId}}" class="duck-section progress-wrap">
+      <view class="progress-text">转换进度 {{progress}}%</view>
+      <progress percent="{{progress}}" stroke-width="8" activeColor="#FFC107" backgroundColor="#FFE082" border-radius="8" />
+    </view>
+
+    <view class="duck-section action-area">
+      <button class="duck-primary-btn" loading="{{uploading}}" bindtap="startConvert">上传并转换</button>
+    </view>
+  </view>
+</scroll-view>

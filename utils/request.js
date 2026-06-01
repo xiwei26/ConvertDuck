@@ -3,17 +3,22 @@ const BASE_URL = "https://api.xiwei1993.xyz";
 // 统一请求封装：自动带 token，并处理常见错误。
 function request(options) {
   const token = wx.getStorageSync("token");
+  const header = {
+    "content-type": "application/json",
+    Authorization: token ? `Bearer ${token}` : ""
+  };
+
+  const extraHeader = options.header || {};
+  Object.keys(extraHeader).forEach((key) => {
+    header[key] = extraHeader[key];
+  });
 
   return new Promise((resolve, reject) => {
     wx.request({
       url: `${BASE_URL}${options.url}`,
       method: options.method || "GET",
       data: options.data || {},
-      header: {
-        "content-type": "application/json",
-        Authorization: token ? `Bearer ${token}` : "",
-        ...(options.header || {})
-      },
+      header,
       success(res) {
         const statusCode = res.statusCode || 0;
         if (statusCode === 401) {
