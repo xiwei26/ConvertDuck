@@ -9,7 +9,7 @@
         <button class="avatar-box" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
           <image wx:if="{{userInfo.avatarUrl}}" class="avatar-img" src="{{userInfo.avatarUrl}}" mode="aspectFill" style="width: 130rpx; height: 130rpx; display: inline-block; box-sizing: border-box"></image>
           <view wx:else class="avatar-img avatar-placeholder" style="width: 130rpx; height: 130rpx; display: flex; box-sizing: border-box; position: relative; left: 79rpx; top: 0rpx">鸭</view>
-          <view class="avatar-edit-tag" style="position: absolute; left: 62rpx; top: 0rpx">✎</view>
+          <view class="avatar-edit-tag" style="position: absolute; left: 96rpx; top: 0rpx">✎</view>
         </button>
         <view class="profile-info">
           <input class="name-input" type="nickname" value="{{userInfo.nickName}}" placeholder="设置昵称" bindinput="onNicknameInput" bindchange="onNicknameChange" />
