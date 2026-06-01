@@ -14,7 +14,7 @@
         <view class="profile-info">
           <input class="name-input" type="nickname" value="{{userInfo.nickName}}" placeholder="设置昵称" bindinput="onNicknameInput" bindchange="onNicknameChange" />
         </view>
-        <button wx:if="{{!token}}" class="quick-login-btn" loading="{{loggingIn}}" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="handleLogin">点击登录</button>
+        <button wx:if="{{!token}}" class="quick-login-btn" loading="{{loggingIn}}" bindtap="handleLogin">点击登录</button>
       </view>
       <view class="id-text">{{token ? '已登录转转鸭' : '未登录，体验受限'}}</view>
     </view>
@@ -85,3 +85,4 @@
     <view class="footer-note">转转鸭 · 让转换更简单</view>
   </view>
 </scroll-view>
+<privacy-popup />
