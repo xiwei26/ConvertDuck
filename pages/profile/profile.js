@@ -49,6 +49,10 @@ Page({
           auth.logout();
           this.setData({
             token: "",
+            userInfo: {
+              avatarUrl: "",
+              nickName: "转转鸭用户"
+            },
             stats: { totalConversions: 0 }
           });
           wx.showToast({ title: "已退出", icon: "none" });
@@ -70,7 +74,7 @@ Page({
   showAbout() {
     wx.showModal({
       title: "关于转转鸭",
-      content: "转转鸭是一款极简的文件格式转换工具，支持图片、视频、文档等多种格式互转。我们致力于提供最便捷、最纯粹的转换体验。",
+      content: "转转鸭是一款极简的文件格式转换工具，当前版本支持图片转换和单位转换。我们致力于提供最便捷、最纯粹的转换体验。",
       showCancel: false,
       confirmText: "知道了"
     });
@@ -84,7 +88,11 @@ Page({
     this.setData({ userInfo });
   },
 
-  onNicknameBlur(event) {
+  onNicknameInput(event) {
+    this.onNicknameChange(event);
+  },
+
+  onNicknameChange(event) {
     const nickName = event.detail.value || "转转鸭用户";
     const userInfo = Object.assign({}, this.data.userInfo, {
       nickName

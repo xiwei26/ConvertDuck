@@ -1,11 +1,11 @@
-<navigation-bar title="转转鸭" back="{{false}}" color="black" background="#FFF8E1"></navigation-bar>
+<navigation-bar title="万能格式转转鸭" back="{{false}}" color="black" background="#FFF8E1"></navigation-bar>
 <scroll-view class="scrollarea" scroll-y type="list">
   <view class="page-shell index-page">
     <view class="duck-nav-space"></view>
 
     <view class="hero duck-section">
       <view class="hero-title-row">
-        <view class="hero-title">转转鸭</view>
+        <view class="hero-title">万能格式转转鸭</view>
         <view class="title-duck">
           <view class="duck-body">
             <view class="duck-wing"></view>
@@ -14,7 +14,7 @@
           </view>
         </view>
       </view>
-      <view class="hero-subtitle">图片、视频格式转换，一点就转。</view>
+      <view class="hero-subtitle">图片转换、单位换算，一点就转。</view>
       <view class="search-box">
         <text class="search-icon">⌕</text>
         <input value="{{keyword}}" placeholder="搜索转换工具" placeholder-class="placeholder" bindinput="onSearchInput" />
