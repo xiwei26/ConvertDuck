@@ -22,18 +22,6 @@
       "pages": [
         "history"
       ]
-    },
-    {
-      "root": "pages/convert-video",
-      "pages": [
-        "convert-video"
-      ]
-    },
-    {
-      "root": "pages/convert-document",
-      "pages": [
-        "convert-document"
-      ]
     }
   ],
   "window": {
