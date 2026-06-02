@@ -18,6 +18,12 @@
       ]
     },
     {
+      "root": "pages/convert-document",
+      "pages": [
+        "convert-document"
+      ]
+    },
+    {
       "root": "pages/history",
       "pages": [
         "history"

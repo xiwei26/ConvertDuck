@@ -15,10 +15,18 @@ Page({
         icon: "🔄",
         path: "/pages/unit-convert/unit-convert",
         enabled: true
+      },
+      {
+        title: "PDF转换",
+        desc: "PDF / Word / Excel / PPT",
+        icon: "📄",
+        path: "/pages/convert-document/convert-document",
+        enabled: true
       }
     ],
     quickEntrances: [
       { title: "图片转换", icon: "🪄", path: "/pages/convert-image/convert-image" },
+      { title: "PDF转换", icon: "📄", path: "/pages/convert-document/convert-document" },
       { title: "单位转换", icon: "🔄", path: "/pages/unit-convert/unit-convert" }
     ]
   },

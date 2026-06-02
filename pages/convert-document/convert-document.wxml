@@ -1,4 +1,4 @@
-<navigation-bar title="文档转换" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
+<navigation-bar title="PDF转换" back="{{true}}" color="black" background="#FFF8E1"></navigation-bar>
 <scroll-view class="scrollarea" scroll-y type="list">
   <view class="page-shell doc-page">
     <view class="duck-nav-space"></view>
@@ -15,8 +15,8 @@
         </view>
         <view wx:else class="upload-empty">
           <view class="upload-icon">+</view>
-          <view class="upload-title">选择文档</view>
-          <view class="upload-tip">支持 PDF、Word、Excel、PPT 格式</view>
+          <view class="upload-title">选择文件</view>
+          <view class="upload-tip">支持 PDF、PNG、JPG、Word、Excel、PPT 格式</view>
         </view>
       </view>
     </view>
