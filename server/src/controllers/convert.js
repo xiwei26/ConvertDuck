@@ -31,6 +31,8 @@ const allowedImageMime = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const allowedVideoMime = new Set(['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/webm']);
 const allowedDocMime = new Set([
   'application/pdf',
+  'image/jpeg',
+  'image/png',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel',
@@ -42,6 +44,9 @@ const allowedDocMime = new Set([
 // 文档扩展名 → MIME 映射（用于分片上传合并时推断 MIME）
 const docExtToMime = {
   '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   '.xls': 'application/vnd.ms-excel',
@@ -54,7 +59,7 @@ const uploadSchema = Joi.object({
   type: Joi.string().valid('image', 'video', 'document').required(),
   sourceFormat: Joi.string().when('type', {
     is: 'document',
-    then: Joi.string().valid('pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx').required(),
+    then: Joi.string().valid('pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx').required(),
     otherwise: Joi.optional()
   }),
   targetFormat: Joi.string().required(),
@@ -302,6 +307,9 @@ async function createConvertJob(req, res, file) {
       const sourceFormat = value.sourceFormat || getSourceFormat(file);
       const validConversions = {
         pdf: ['docx', 'png', 'jpg'],
+        png: ['pdf'],
+        jpg: ['pdf'],
+        jpeg: ['pdf'],
         doc: ['pdf'],
         docx: ['pdf'],
         xls: ['pdf'],

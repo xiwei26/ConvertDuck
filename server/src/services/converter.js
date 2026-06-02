@@ -324,6 +324,10 @@ ${paragraphs}
   }
 }
 
+async function imageToPdf(inputPath, options, onProgress) {
+  return await documentToPdf(inputPath, options, onProgress);
+}
+
 // 统一的文档转换入口
 async function convertDocument(inputPath, options, onProgress) {
   const { sourceFormat, targetFormat } = options;
@@ -337,6 +341,10 @@ async function convertDocument(inputPath, options, onProgress) {
     }
   }
 
+  if ((sourceFormat === 'png' || sourceFormat === 'jpg' || sourceFormat === 'jpeg') && targetFormat === 'pdf') {
+    return await imageToPdf(inputPath, options, onProgress);
+  }
+
   // 其他格式 -> PDF
   if (targetFormat === 'pdf') {
     return await documentToPdf(inputPath, options, onProgress);
@@ -348,6 +356,7 @@ async function convertDocument(inputPath, options, onProgress) {
 module.exports = {
   videoToGif,
   documentToPdf,
+  imageToPdf,
   pdfToImage,
   pdfToWord,
   convertDocument,

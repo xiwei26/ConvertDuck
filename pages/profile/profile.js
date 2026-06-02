@@ -74,7 +74,7 @@ Page({
   showAbout() {
     wx.showModal({
       title: "关于转转鸭",
-      content: "转转鸭是一款极简的文件格式转换工具，当前版本支持图片转换和单位转换。我们致力于提供最便捷、最纯粹的转换体验。",
+      content: "转转鸭是一款极简的文件格式转换工具，当前版本支持图片转换、PDF转换和单位转换。我们致力于提供最便捷、最纯粹的转换体验。",
       showCancel: false,
       confirmText: "知道了"
     });

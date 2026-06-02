@@ -2,6 +2,7 @@ const { BASE_URL, request } = require("../../utils/request");
 
 const DOC_MAX_SIZE = 20 * 1024 * 1024; // 20MB
 const CHUNK_SIZE = 1024 * 1024; // 1MB per chunk
+const IMAGE_SOURCE_FORMATS = ["png", "jpg", "jpeg"];
 
 // 源格式 → 可转换的目标格式映射
 const FORMAT_MAP = {
@@ -10,6 +11,9 @@ const FORMAT_MAP = {
     { label: "PNG", value: "png" },
     { label: "JPG", value: "jpg" }
   ],
+  png: [{ label: "PDF", value: "pdf" }],
+  jpg: [{ label: "PDF", value: "pdf" }],
+  jpeg: [{ label: "PDF", value: "pdf" }],
   doc: [{ label: "PDF", value: "pdf" }],
   docx: [{ label: "PDF", value: "pdf" }],
   xls: [{ label: "PDF", value: "pdf" }],
@@ -50,7 +54,7 @@ Page({
     wx.chooseMessageFile({
       count: 1,
       type: "file",
-      extension: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx"],
+      extension: ["pdf", "png", "jpg", "jpeg", "doc", "docx", "xls", "xlsx", "ppt", "pptx"],
       success: (res) => {
         const file = res.tempFiles[0];
         const ext = file.name.split(".").pop().toLowerCase();
@@ -98,11 +102,59 @@ Page({
     const stat = fs.statSync(this.data.filePath);
     const fileSize = stat.size;
 
-    if (fileSize <= 1.8 * 1024 * 1024) {
-      this.directUpload();
-    } else {
-      this.chunkedUpload(fileSize);
+    this.ensureUploadSafe()
+      .then(() => {
+        if (fileSize <= 1.8 * 1024 * 1024) {
+          this.directUpload();
+        } else {
+          this.chunkedUpload(fileSize);
+        }
+      })
+      .catch((error) => {
+        wx.showToast({ title: error.message || "文件安全检测失败", icon: "none" });
+        this.setData({ uploading: false, progressText: "" });
+      });
+  },
+
+  ensureUploadSafe() {
+    if (!IMAGE_SOURCE_FORMATS.includes(this.data.sourceFormat)) {
+      return Promise.resolve();
     }
+
+    this.setData({ uploading: true, progress: 0, progressText: "图片安全检测中..." });
+    return this.checkImageContent();
+  },
+
+  checkImageContent() {
+    const token = wx.getStorageSync("token");
+
+    return new Promise((resolve, reject) => {
+      wx.uploadFile({
+        url: `${BASE_URL}/api/convert/check-image`,
+        filePath: this.data.filePath,
+        name: "file",
+        timeout: 60000,
+        header: {
+          Authorization: token ? `Bearer ${token}` : ""
+        },
+        success: (res) => {
+          let data = {};
+          try {
+            data = JSON.parse(res.data || "{}");
+          } catch (error) {
+            data = {};
+          }
+
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve(data);
+            return;
+          }
+
+          reject(new Error(data.message || "图片安全检测失败，请重新选择图片"));
+        },
+        fail: reject
+      });
+    });
   },
 
   // 小文件直接上传
