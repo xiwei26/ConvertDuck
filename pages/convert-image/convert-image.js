@@ -1,6 +1,7 @@
 const { convertImageByCanvas } = require("../../utils/convert");
 const { BASE_URL } = require("../../utils/request");
 const auth = require("../../utils/auth");
+const { logUserAction } = require("../../utils/debug");
 
 function parseUploadResponse(res) {
   try {
@@ -24,6 +25,7 @@ Page({
   },
 
   chooseImage() {
+    logUserAction("convert-image.chooseImage");
     wx.chooseMedia({
       count: 1,
       mediaType: ["image"],
@@ -36,7 +38,9 @@ Page({
   },
 
   selectFormat(event) {
-    this.setData({ targetFormat: event.currentTarget.dataset.value });
+    const targetFormat = event.currentTarget.dataset.value;
+    logUserAction("convert-image.selectFormat", { targetFormat });
+    this.setData({ targetFormat });
   },
 
   onQualityChange(event) {
@@ -77,6 +81,11 @@ Page({
   },
 
   startConvert() {
+    logUserAction("convert-image.startConvert", {
+      hasImage: Boolean(this.data.imagePath),
+      targetFormat: this.data.targetFormat,
+      quality: this.data.quality
+    });
     if (!this.data.imagePath) {
       wx.showToast({ title: "请先选择图片", icon: "none" });
       return;

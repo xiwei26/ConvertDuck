@@ -1,4 +1,7 @@
 const { buildAuthenticatedDownloadOptions } = require("../../utils/download");
+const { logUserAction } = require("../../utils/debug");
+
+const IMAGE_FORMATS = ["png", "jpg", "jpeg", "gif", "webp"];
 
 Page({
   data: {
@@ -14,11 +17,11 @@ Page({
 
   onLoad(options) {
     const type = options.type || "image";
-    const format = options.format || "";
+    const format = (options.format || "").toLowerCase();
     const filePath = options.path ? decodeURIComponent(options.path) : "";
     const fileUrl = options.url ? decodeURIComponent(options.url) : "";
-    const isImageLike = type === "image" || format === "gif" || format === "png" || format === "jpg";
-    const isDocument = type === "document";
+    const isImageLike = type === "image" || IMAGE_FORMATS.includes(format);
+    const isDocument = type === "document" && !isImageLike;
 
     this.setData({
       type,
@@ -33,6 +36,13 @@ Page({
 
   saveFile() {
     const source = this.data.filePath || this.data.fileUrl;
+    logUserAction("result.saveFile", {
+      type: this.data.type,
+      format: this.data.format,
+      isDocument: this.data.isDocument,
+      isImageLike: this.data.isImageLike,
+      hasSource: Boolean(source)
+    });
     if (!source) {
       wx.showToast({ title: "暂无可保存文件", icon: "none" });
       return;

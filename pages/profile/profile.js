@@ -1,5 +1,6 @@
 const auth = require("../../utils/auth");
 const { request } = require("../../utils/request");
+const { logUserAction } = require("../../utils/debug");
 
 Page({
   data: {
@@ -41,6 +42,9 @@ Page({
   },
 
   handleLogout() {
+    logUserAction("profile.handleLogout", {
+      loggedIn: Boolean(this.data.token)
+    });
     wx.showModal({
       title: "提示",
       content: "确定要退出登录吗？",
@@ -62,6 +66,7 @@ Page({
   },
 
   clearCache() {
+    logUserAction("profile.clearCache");
     wx.showLoading({ title: "清理中..." });
     setTimeout(() => {
       // 实际上微信小程序主要清理的是本地存储和临时文件
@@ -72,6 +77,7 @@ Page({
   },
 
   showAbout() {
+    logUserAction("profile.showAbout");
     wx.showModal({
       title: "关于转转鸭",
       content: "转转鸭是一款极简的文件格式转换工具，当前版本支持图片转换、PDF转换和单位转换。我们致力于提供最便捷、最纯粹的转换体验。",
@@ -118,6 +124,9 @@ Page({
   },
 
   goHistory() {
+    logUserAction("profile.goHistory", {
+      loggedIn: Boolean(this.data.token)
+    });
     wx.navigateTo({ url: "/pages/history/history" });
   }
 });

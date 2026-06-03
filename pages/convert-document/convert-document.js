@@ -1,4 +1,5 @@
 const { BASE_URL, request } = require("../../utils/request");
+const { logUserAction } = require("../../utils/debug");
 
 const DOC_MAX_SIZE = 20 * 1024 * 1024; // 20MB
 const CHUNK_SIZE = 1024 * 1024; // 1MB per chunk
@@ -51,6 +52,7 @@ Page({
   },
 
   chooseDocument() {
+    logUserAction("convert-document.chooseDocument");
     wx.chooseMessageFile({
       count: 1,
       type: "file",
@@ -85,7 +87,12 @@ Page({
   },
 
   selectFormat(event) {
-    this.setData({ targetFormat: event.currentTarget.dataset.value });
+    const targetFormat = event.currentTarget.dataset.value;
+    logUserAction("convert-document.selectFormat", {
+      sourceFormat: this.data.sourceFormat,
+      targetFormat
+    });
+    this.setData({ targetFormat });
   },
 
   onPageSizeChange(event) {
@@ -93,6 +100,12 @@ Page({
   },
 
   startConvert() {
+    logUserAction("convert-document.startConvert", {
+      hasFile: Boolean(this.data.filePath),
+      sourceFormat: this.data.sourceFormat,
+      targetFormat: this.data.targetFormat,
+      fileSize: this.data.fileSize
+    });
     if (!this.data.filePath) {
       wx.showToast({ title: "请先选择文档", icon: "none" });
       return;

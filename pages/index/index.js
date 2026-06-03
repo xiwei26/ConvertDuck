@@ -1,3 +1,5 @@
+const { logUserAction } = require("../../utils/debug");
+
 Page({
   data: {
     keyword: "",
@@ -37,6 +39,11 @@ Page({
 
   onCategoryTap(event) {
     const item = event.currentTarget.dataset.item;
+    logUserAction("index.categoryTap", {
+      title: item && item.title,
+      path: item && item.path,
+      enabled: item && item.enabled
+    });
     if (!item.enabled) {
       wx.showToast({ title: "即将上线", icon: "none" });
       return;
@@ -46,6 +53,7 @@ Page({
 
   onQuickTap(event) {
     const path = event.currentTarget.dataset.path;
+    logUserAction("index.quickTap", { path });
     wx.navigateTo({ url: path });
   }
 });

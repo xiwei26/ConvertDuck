@@ -1,3 +1,5 @@
+const { logUserAction } = require("../../utils/debug");
+
 Component({
   options: {
     multipleSlots: true // 在组件定义时的选项中启用多slot支持
@@ -91,6 +93,9 @@ Component({
     },
     back() {
       const data = this.data
+      logUserAction("navigation.back", {
+        delta: data.delta
+      });
       if (data.delta) {
         wx.navigateBack({
           delta: data.delta
@@ -99,6 +104,7 @@ Component({
       this.triggerEvent('back', { delta: data.delta }, {})
     },
     home() {
+      logUserAction("navigation.home");
       wx.navigateBack({
         delta: 999
       })

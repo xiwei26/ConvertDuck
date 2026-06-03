@@ -1,4 +1,5 @@
 const { request } = require("../../utils/request");
+const { logUserAction } = require("../../utils/debug");
 
 const converterConfigs = [
   {
@@ -73,6 +74,10 @@ Page({
   onTypeChange(e) {
     const index = typeof e === 'number' ? e : Number(e.currentTarget.dataset.index);
     const config = converterConfigs[index];
+    logUserAction("unit-convert.typeChange", {
+      index,
+      title: this.data.converterTypes[index] && this.data.converterTypes[index].title
+    });
 
     this.setData({
       activeType: index,
@@ -166,6 +171,11 @@ Page({
   // 交换单位
   swapUnits() {
     const { fromUnit, toUnit } = this.data;
+    logUserAction("unit-convert.swapUnits", {
+      activeType: this.data.activeType,
+      fromUnit,
+      toUnit
+    });
     this.setData({
       fromUnit: toUnit,
       toUnit: fromUnit
