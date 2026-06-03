@@ -37,6 +37,20 @@ async function run() {
   assert.strictEqual(first.source, "Frankfurter");
   assert.strictEqual(first.cached, false);
   assert.strictEqual(second.cached, true);
+
+  const fallbackService = createExchangeRateService({
+    now: () => 2000,
+    fetchRates: async () => {
+      throw new Error("fetch is not available");
+    }
+  });
+
+  const fallback = await fallbackService.getLatestRates();
+  assert.deepStrictEqual(fallback.currencies, SUPPORTED_CURRENCIES);
+  assert.strictEqual(fallback.base, "CNY");
+  assert.strictEqual(fallback.source, "Fallback");
+  assert.strictEqual(fallback.fallback, true);
+  assert.strictEqual(fallback.cached, false);
 }
 
 run()

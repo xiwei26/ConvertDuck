@@ -1,7 +1,10 @@
+const https = require('https');
+
 const SUPPORTED_CURRENCIES = ['CNY', 'USD', 'EUR', 'JPY', 'GBP', 'KRW'];
 const QUOTE_CURRENCIES = SUPPORTED_CURRENCIES.filter((currency) => currency !== 'CNY');
 const DEFAULT_TTL_MS = 6 * 60 * 60 * 1000;
 const DEFAULT_API_URL = 'https://api.frankfurter.dev/v2/rates';
+const FALLBACK_FACTORS = [1, 7.24, 7.86, 0.046, 9.22, 0.0053];
 
 function getDefaultConfig() {
   try {
@@ -36,6 +39,48 @@ function normalizeFrankfurterRates(payload) {
   };
 }
 
+function getFallbackRates(currentTime) {
+  return {
+    base: 'CNY',
+    currencies: SUPPORTED_CURRENCIES,
+    factors: FALLBACK_FACTORS,
+    date: null,
+    source: 'Fallback',
+    fetchedAt: new Date(currentTime).toISOString(),
+    fallback: true
+  };
+}
+
+function fetchJson(url, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const request = https.get(url, (response) => {
+      let body = '';
+
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => {
+        body += chunk;
+      });
+      response.on('end', () => {
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          reject(new Error(`Exchange rate request failed: ${response.statusCode}`));
+          return;
+        }
+
+        try {
+          resolve(JSON.parse(body));
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+
+    request.setTimeout(timeoutMs, () => {
+      request.destroy(new Error('Exchange rate request timed out'));
+    });
+    request.on('error', reject);
+  });
+}
+
 function createExchangeRateService(options = {}) {
   const defaultConfig = getDefaultConfig();
   const ttlMs = Number(options.ttlMs || defaultConfig.ttlMs || DEFAULT_TTL_MS);
@@ -46,19 +91,7 @@ function createExchangeRateService(options = {}) {
     url.searchParams.set('base', 'CNY');
     url.searchParams.set('quotes', QUOTE_CURRENCIES.join(','));
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
-    try {
-      const response = await fetch(url, { signal: controller.signal });
-      if (!response.ok) {
-        throw new Error(`Exchange rate request failed: ${response.status}`);
-      }
-
-      return response.json();
-    } finally {
-      clearTimeout(timeout);
-    }
+    return fetchJson(url, 8000);
   });
 
   let cache = null;
@@ -96,7 +129,10 @@ function createExchangeRateService(options = {}) {
         };
       }
 
-      throw error;
+      return {
+        ...getFallbackRates(currentTime),
+        cached: false
+      };
     }
   }
 
