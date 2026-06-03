@@ -1,4 +1,5 @@
 const { BASE_URL, request } = require("../../utils/request");
+const { logUserAction } = require("../../utils/debug");
 
 const CHUNK_SIZE = 1024 * 1024; // 1MB per chunk, safe under 2MB limit
 
@@ -19,6 +20,7 @@ Page({
   },
 
   chooseVideo() {
+    logUserAction("convert-video.chooseVideo");
     wx.chooseMedia({
       count: 1,
       mediaType: ["video"],
@@ -40,6 +42,11 @@ Page({
   },
 
   startUpload() {
+    logUserAction("convert-video.startUpload", {
+      hasVideo: Boolean(this.data.videoPath),
+      videoSize: this.data.videoSize,
+      duration: this.data.duration
+    });
     if (!this.data.videoPath) {
       wx.showToast({ title: "请先选择视频", icon: "none" });
       return;

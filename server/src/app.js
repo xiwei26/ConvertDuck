@@ -9,6 +9,7 @@ const config = require('./config');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const convertRoutes = require('./routes/convert');
+const ratesRoutes = require('./routes/rates');
 const cleanup = require('./utils/cleanup');
 
 const app = express();
@@ -37,6 +38,7 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/convert', convertRoutes);
+app.use('/api/rates', ratesRoutes);
 
 // 每 10 分钟清理超过 1 小时的临时文件。
 cron.schedule('*/10 * * * *', () => {
@@ -62,7 +64,7 @@ app.use((error, req, res, next) => {
 
 if (require.main === module) {
   app.listen(config.port, () => {
-    console.log(`转转鸭后端服务已启动：http://localhost:${config.port}`);
+    console.log(`转换鸭后端服务已启动：http://localhost:${config.port}`);
   });
 }
 

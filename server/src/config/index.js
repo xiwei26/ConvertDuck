@@ -20,6 +20,10 @@ module.exports = {
     videoMediaType: Number(process.env.WECHAT_VIDEO_MEDIA_TYPE || 2)
   },
   publicBaseUrl: process.env.PUBLIC_BASE_URL || 'https://api.xiwei1993.xyz',
+  exchangeRates: {
+    apiUrl: process.env.EXCHANGE_RATE_API_URL || 'https://api.frankfurter.dev/v2/rates',
+    ttlMs: Number(process.env.EXCHANGE_RATE_CACHE_TTL_MS || 6 * 60 * 60 * 1000)
+  },
   uploadDir: path.resolve(__dirname, '../../tmp/uploads'),
   outputDir: path.resolve(__dirname, '../../tmp/outputs')
 };

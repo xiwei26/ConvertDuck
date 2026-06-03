@@ -1,4 +1,5 @@
 const { request } = require("../../utils/request");
+const { logUserAction } = require("../../utils/debug");
 
 Page({
   data: {
@@ -38,6 +39,12 @@ Page({
 
   openRecord(event) {
     const item = event.currentTarget.dataset.item;
+    logUserAction("history.openRecord", {
+      id: item && item.id,
+      type: item && item.type,
+      format: item && item.format,
+      hasUrl: Boolean(item && item.url)
+    });
     if (!item.url) {
       wx.showToast({ title: "记录暂无文件", icon: "none" });
       return;
