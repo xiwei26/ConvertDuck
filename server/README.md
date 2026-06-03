@@ -33,6 +33,8 @@ WX_APPID=your-wx-appid
 WX_SECRET=your-wx-secret
 PUBLIC_BASE_URL=https://api.xiwei1993.xyz
 WECHAT_VIDEO_MEDIA_TYPE=2
+EXCHANGE_RATE_API_URL=https://api.frankfurter.dev/v2/rates
+EXCHANGE_RATE_CACHE_TTL_MS=21600000
 ```
 
 `PUBLIC_BASE_URL` 必须是微信服务器可以访问的 HTTPS 域名，用于 `/wxa/media_check_async` 拉取待检测的视频文件。
@@ -78,6 +80,7 @@ curl http://127.0.0.1:3000/health
 ## 主要接口
 
 - `GET /health`：健康检查。
+- `GET /api/rates/latest`：获取 Frankfurter 实时参考汇率，后端会缓存后返回小程序使用。
 - `POST /api/auth/login`：微信 code 登录，返回 JWT。
 - `GET /api/user/profile`：获取用户信息，需要 `Authorization: Bearer <token>`。
 - `GET /api/user/history`：获取最近 10 条转换记录。

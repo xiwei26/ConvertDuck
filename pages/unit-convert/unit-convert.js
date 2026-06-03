@@ -1,3 +1,5 @@
+const { request } = require("../../utils/request");
+
 const converterConfigs = [
   {
     // 长度：毫米, 厘米, 米, 千米, 英寸, 英尺, 码, 英里
@@ -21,7 +23,7 @@ const converterConfigs = [
   {
     // 汇率：CNY(人民币), USD(美元), EUR(欧元), JPY(日元), GBP(英镑), KRW(韩元)
     units: ["CNY(人民币)", "USD(美元)", "EUR(欧元)", "JPY(日元)", "GBP(英镑)", "KRW(韩元)"],
-    // 固定汇率以 CNY 为基准，后续可改为通过 API 实时获取。
+    // 备用汇率以 CNY 为基准，进入汇率换算时会尝试通过后端获取 Frankfurter 参考汇率。
     factors: [1, 7.24, 7.86, 0.046, 9.22, 0.0053]
   },
   {
@@ -58,7 +60,9 @@ Page({
     fromUnit: 0,
     toUnit: 1,
     result: "",
-    currentUnits: converterConfigs[0].units
+    currentUnits: converterConfigs[0].units,
+    rateStatusText: "使用备用参考汇率",
+    exchangeRateLoading: false
   },
 
   onLoad() {
@@ -79,7 +83,57 @@ Page({
       currentUnits: config.units
     }, () => {
       this.calculate();
+      if (index === 4) {
+        this.loadExchangeRates();
+      }
     });
+  },
+
+  loadExchangeRates() {
+    if (this.data.exchangeRateLoading) return;
+
+    this.setData({
+      exchangeRateLoading: true,
+      rateStatusText: "正在更新参考汇率..."
+    });
+
+    request({ url: "/api/rates/latest" })
+      .then((data) => {
+        if (!this.isValidRatePayload(data)) {
+          throw new Error("INVALID_EXCHANGE_RATES");
+        }
+
+        converterConfigs[4].factors = data.factors;
+        this.setData({
+          exchangeRateLoading: false,
+          rateStatusText: `参考汇率 ${this.formatRateDate(data.date || data.fetchedAt)} 更新`
+        }, () => {
+          if (this.data.activeType === 4) {
+            this.calculate();
+          }
+        });
+      })
+      .catch(() => {
+        this.setData({
+          exchangeRateLoading: false,
+          rateStatusText: "汇率服务暂不可用，使用备用汇率"
+        });
+        wx.showToast({ title: "汇率更新失败，已使用备用汇率", icon: "none" });
+      });
+  },
+
+  isValidRatePayload(data) {
+    const expectedUnits = converterConfigs[4].units;
+    return data &&
+      Array.isArray(data.currencies) &&
+      Array.isArray(data.factors) &&
+      data.factors.length === expectedUnits.length &&
+      data.factors.every((item) => Number.isFinite(Number(item)) && Number(item) > 0);
+  },
+
+  formatRateDate(value) {
+    if (!value) return "最新";
+    return String(value).slice(0, 10);
   },
 
   // 输入值改变
@@ -206,4 +260,3 @@ Page({
     return parseFloat(num.toFixed(6)).toString();
   }
 });
-

@@ -84,6 +84,12 @@ page {
   font-size: 24rpx;
 }
 
+.rate-status {
+  margin-top: 10rpx;
+  color: #8D6E63;
+  font-size: 22rpx;
+}
+
 .unit-block {
   padding: 26rpx;
   border: 2rpx solid #FFECB3;

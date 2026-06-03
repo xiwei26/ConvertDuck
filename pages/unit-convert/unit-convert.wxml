@@ -25,6 +25,7 @@
           <view>
             <view class="card-title">{{converterTypes[activeType].title}}</view>
             <view class="card-desc">{{converterTypes[activeType].desc}}</view>
+            <view wx:if="{{activeType === 4}}" class="rate-status">{{rateStatusText}}</view>
           </view>
         </view>
 
