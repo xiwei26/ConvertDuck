@@ -16,7 +16,7 @@
         </view>
         <button wx:if="{{!token}}" class="quick-login-btn" loading="{{loggingIn}}" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="handleLogin">点击登录</button>
       </view>
-      <view class="id-text">{{token ? '已登录转转鸭' : '未登录，体验受限'}}</view>
+      <view class="id-text">{{token ? '已登录转换鸭' : '未登录，体验受限'}}</view>
     </view>
 
     <!-- 统计信息 -->
@@ -69,7 +69,7 @@
         <view class="menu-row" bindtap="showAbout">
           <view class="menu-icon icon-about">🦆</view>
           <view class="menu-content">
-            <view class="menu-label">关于转转鸭</view>
+            <view class="menu-label">关于转换鸭</view>
             <view class="menu-sub">了解我们的产品故事</view>
           </view>
           <view class="menu-tail">›</view>
@@ -82,6 +82,6 @@
       <view class="logout-btn" bindtap="handleLogout">退出登录</view>
     </view>
 
-    <view class="footer-note">转转鸭 · 让转换更简单</view>
+    <view class="footer-note">转换鸭 · 让转换更简单</view>
   </view>
 </scroll-view>

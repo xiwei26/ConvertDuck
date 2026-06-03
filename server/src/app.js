@@ -64,7 +64,7 @@ app.use((error, req, res, next) => {
 
 if (require.main === module) {
   app.listen(config.port, () => {
-    console.log(`转转鸭后端服务已启动：http://localhost:${config.port}`);
+    console.log(`转换鸭后端服务已启动：http://localhost:${config.port}`);
   });
 }
 

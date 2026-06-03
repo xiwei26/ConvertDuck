@@ -1,11 +1,11 @@
-<navigation-bar title="万能格式转转鸭" back="{{false}}" color="black" background="#FFF8E1"></navigation-bar>
+<navigation-bar title="万能格式转换鸭" back="{{false}}" color="black" background="#FFF8E1"></navigation-bar>
 <scroll-view class="scrollarea" scroll-y type="list">
   <view class="page-shell index-page">
     <view class="duck-nav-space"></view>
 
     <view class="hero duck-section">
       <view class="hero-title-row">
-        <view class="hero-title">万能格式转转鸭</view>
+        <view class="hero-title">万能格式转换鸭</view>
         <view class="title-duck">
           <view class="duck-body">
             <view class="duck-wing"></view>

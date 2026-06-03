@@ -94,4 +94,4 @@ convertQueue.on('failed', (job, error) => {
   console.error(`转换任务失败 taskId=${job && job.id}:`, error.message);
 });
 
-console.log('转转鸭转换 Worker 已启动');
+console.log('转换鸭转换 Worker 已启动');
