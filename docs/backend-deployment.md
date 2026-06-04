@@ -27,10 +27,10 @@ API:   https://api.xiwei1993.xyz
 
 | 机器 | Tailscale IP 示例 | 服务 |
 | --- | --- | --- |
-| 主机器 | `10.0.0.1` | Nginx、API、MySQL、Redis、MinIO |
-| 从机器 1 | `10.0.0.2` | API、Worker(document,video) |
-| 从机器 2 | `10.0.0.3` | API、Worker(document,video) |
-| 从机器 3 | `10.0.0.4` | API、Worker(document,video) |
+| 主机器 | `100.118.156.1` | Nginx、API、MySQL、Redis、MinIO |
+| 从机器 1 | `100.118.156.2` | API、Worker(document,video) |
+| 从机器 2 | `100.118.156.3` | API、Worker(document,video) |
+| 从机器 3 | `100.118.156.4` | API、Worker(document,video) |
 
 请把文档中的 `10.0.0.x` 替换成真实 Tailscale IP。
 
@@ -53,7 +53,7 @@ tailscale ip
 确认机器间互通：
 
 ```bash
-ping 10.0.0.1
+ping 100.118.156.1
 ```
 
 安装 Node.js 20：
@@ -97,7 +97,7 @@ nano /etc/mysql/mysql.conf.d/mysqld.cnf
 设置为只监听 Tailscale 地址：
 
 ```ini
-bind-address = 10.0.0.1
+bind-address = 100.118.156.1
 ```
 
 重启：
@@ -115,9 +115,9 @@ mysql
 ```sql
 CREATE DATABASE convertduck CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER 'convertduck'@'localhost' IDENTIFIED BY '请替换成强密码';
-CREATE USER 'convertduck'@'10.0.0.%' IDENTIFIED BY '请替换成强密码';
+CREATE USER 'convertduck'@'100.118.156.%' IDENTIFIED BY '请替换成强密码';
 GRANT ALL PRIVILEGES ON convertduck.* TO 'convertduck'@'localhost';
-GRANT ALL PRIVILEGES ON convertduck.* TO 'convertduck'@'10.0.0.%';
+GRANT ALL PRIVILEGES ON convertduck.* TO 'convertduck'@'100.118.156.%';
 FLUSH PRIVILEGES;
 EXIT;
 ```
@@ -125,7 +125,7 @@ EXIT;
 验证：
 
 ```bash
-mysql -h 10.0.0.1 -u convertduck -p -e "SELECT 1"
+mysql -h 100.118.156.1 -u convertduck -p -e "SELECT 1"
 ```
 
 ## 4. 主机器：安装 Redis
@@ -144,7 +144,7 @@ nano /etc/redis/redis.conf
 设置：
 
 ```conf
-bind 10.0.0.1
+bind 100.118.156.1
 requirepass 请替换成强密码
 protected-mode yes
 ```
@@ -153,7 +153,7 @@ protected-mode yes
 
 ```bash
 systemctl restart redis-server
-redis-cli -h 10.0.0.1 -a 请替换成强密码 ping
+redis-cli -h 100.118.156.1 -a 请替换成强密码 ping
 ```
 
 正常返回 `PONG`。
@@ -177,7 +177,7 @@ mkdir -p /opt/minio/data
 docker run -d \
   --name minio \
   --restart unless-stopped \
-  -p 10.0.0.1:9000:9000 \
+  -p 100.118.156.1:9000:9000 \
   -p 127.0.0.1:9001:9001 \
   -v /opt/minio/data:/data \
   -e MINIO_ROOT_USER=convertduck \
@@ -190,10 +190,17 @@ MinIO API 只绑定 Tailscale 地址，控制台只绑定本机。不要把 `900
 安装 `mc` 并创建私有 bucket：
 
 ```bash
-curl -fsSL https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64|amd64) MC_ARCH="linux-amd64" ;;
+  aarch64|arm64) MC_ARCH="linux-arm64" ;;
+  *) echo "Unsupported architecture: $ARCH" && exit 1 ;;
+esac
+curl -fsSL "https://dl.min.io/client/mc/release/${MC_ARCH}/mc" -o /usr/local/bin/mc
 chmod +x /usr/local/bin/mc
+mc --version
 
-mc alias set local http://10.0.0.1:9000 convertduck 请替换成强密码
+mc alias set local http://100.118.156.1:9000 convertduck 请替换成强密码
 mc mb local/convertduck
 ```
 
@@ -223,34 +230,178 @@ mc ilm import local/convertduck < /tmp/convertduck-lifecycle.json
 
 ## 6. 主机器：配置 Nginx 和 HTTPS
 
+### 6.1 准备 DNS 和端口
+
+在域名 DNS 控制台添加两条记录，指向主机器公网 IP：
+
+| 类型 | 主机记录 | 记录值 |
+| --- | --- | --- |
+| A | `api` | 主机器公网 IP |
+| A | `files` | 主机器公网 IP |
+
+等待 DNS 生效后，在本地或服务器上检查：
+
+```bash
+dig +short api.xiwei1993.xyz
+dig +short files.xiwei1993.xyz
+```
+
+云服务器安全组和主机器防火墙只需要开放公网 `80`、`443`：
+
+```bash
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw reload
+```
+
+### 6.2 安装 Nginx 和 Certbot
+
 安装 Nginx：
 
 ```bash
 apt install -y nginx
 systemctl enable nginx
+systemctl start nginx
 ```
 
-推荐用 Let’s Encrypt 或云厂商证书分别配置：
+安装 Certbot。官方推荐通过 snap 安装：
 
-- `api.xiwei1993.xyz`
-- `files.xiwei1993.xyz`
+```bash
+apt install -y snapd
+snap install core
+snap refresh core
+apt remove -y certbot python3-certbot-nginx || true
+snap install --classic certbot
+ln -sf /snap/bin/certbot /usr/local/bin/certbot
+certbot --version
+```
 
-示例配置：
+### 6.3 写入临时 HTTP 配置
+
+先写一个只监听 `80` 的临时站点，让 Certbot 能通过 Nginx 完成 HTTP-01 校验：
+
+```bash
+nano /etc/nginx/sites-available/convertduck
+```
+
+写入：
 
 ```nginx
 upstream convertduck_api {
     server 127.0.0.1:3000 weight=1;
-    server 10.0.0.2:3000 weight=3 max_fails=3 fail_timeout=30s;
-    server 10.0.0.3:3000 weight=3 max_fails=3 fail_timeout=30s;
-    server 10.0.0.4:3000 weight=3 max_fails=3 fail_timeout=30s;
+    server 100.118.156.2:3000 weight=3 max_fails=3 fail_timeout=30s;
+    server 100.118.156.3:3000 weight=3 max_fails=3 fail_timeout=30s;
+    server 100.118.156.4:3000 weight=3 max_fails=3 fail_timeout=30s;
+}
+
+server {
+    listen 80;
+    server_name api.xiwei1993.xyz;
+
+    location / {
+        proxy_pass http://convertduck_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 80;
+    server_name files.xiwei1993.xyz;
+
+    location / {
+        proxy_pass http://100.118.156.1:9000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+启用站点：
+
+```bash
+ln -sf /etc/nginx/sites-available/convertduck /etc/nginx/sites-enabled/convertduck
+rm -f /etc/nginx/sites-enabled/default
+nginx -t
+systemctl reload nginx
+```
+
+如果 `nginx -t` 失败，先按错误提示修正配置，不要继续签证书。
+
+### 6.4 用 Let’s Encrypt 签发证书
+
+使用 `certonly --nginx` 只签发证书，不让 Certbot 自动改写负载均衡配置：
+
+```bash
+certbot certonly --nginx \
+  --cert-name api.xiwei1993.xyz \
+  -d api.xiwei1993.xyz
+
+certbot certonly --nginx \
+  --cert-name files.xiwei1993.xyz \
+  -d files.xiwei1993.xyz
+```
+
+按提示输入邮箱、同意服务条款。成功后证书路径应为：
+
+```text
+/etc/letsencrypt/live/api.xiwei1993.xyz/fullchain.pem
+/etc/letsencrypt/live/api.xiwei1993.xyz/privkey.pem
+/etc/letsencrypt/live/files.xiwei1993.xyz/fullchain.pem
+/etc/letsencrypt/live/files.xiwei1993.xyz/privkey.pem
+```
+
+如果你使用云厂商证书，可以跳过 Certbot，把证书和私钥上传到服务器，例如：
+
+```text
+/etc/nginx/ssl/api/fullchain.pem
+/etc/nginx/ssl/api/privkey.pem
+/etc/nginx/ssl/files/fullchain.pem
+/etc/nginx/ssl/files/privkey.pem
+```
+
+然后在最终配置里替换 `ssl_certificate` 和 `ssl_certificate_key` 路径。
+
+### 6.5 写入最终 HTTPS 配置
+
+重新编辑站点：
+
+```bash
+nano /etc/nginx/sites-available/convertduck
+```
+
+替换为：
+
+```nginx
+upstream convertduck_api {
+    server 127.0.0.1:3000 weight=1;
+    server 100.118.156.2:3000 weight=3 max_fails=3 fail_timeout=30s;
+    server 100.118.156.3:3000 weight=3 max_fails=3 fail_timeout=30s;
+    server 100.118.156.4:3000 weight=3 max_fails=3 fail_timeout=30s;
+}
+
+server {
+    listen 80;
+    server_name api.xiwei1993.xyz;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 80;
+    server_name files.xiwei1993.xyz;
+    return 301 https://$host$request_uri;
 }
 
 server {
     listen 443 ssl http2;
     server_name api.xiwei1993.xyz;
 
-    ssl_certificate     /path/to/api/fullchain.pem;
-    ssl_certificate_key /path/to/api/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/api.xiwei1993.xyz/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.xiwei1993.xyz/privkey.pem;
 
     client_max_body_size 10m;
 
@@ -270,13 +421,13 @@ server {
     listen 443 ssl http2;
     server_name files.xiwei1993.xyz;
 
-    ssl_certificate     /path/to/files/fullchain.pem;
-    ssl_certificate_key /path/to/files/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/files.xiwei1993.xyz/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/files.xiwei1993.xyz/privkey.pem;
 
     client_max_body_size 60m;
 
     location / {
-        proxy_pass http://10.0.0.1:9000;
+        proxy_pass http://100.118.156.1:9000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -288,12 +439,39 @@ server {
 }
 ```
 
-启用后检查：
+检查并重载：
 
 ```bash
 nginx -t
 systemctl reload nginx
+```
+
+### 6.6 验证 HTTPS 和自动续期
+
+此时 `files` 域名应该能访问 MinIO 健康检查：
+
+```bash
 curl https://files.xiwei1993.xyz/minio/health/live
+```
+
+API 服务在后续 PM2 启动后再验证：
+
+```bash
+curl https://api.xiwei1993.xyz/health
+```
+
+测试 Let’s Encrypt 自动续期：
+
+```bash
+certbot renew --dry-run
+systemctl list-timers | grep -i certbot
+```
+
+如果使用云厂商证书，请在证书到期前手动替换证书文件，然后执行：
+
+```bash
+nginx -t
+systemctl reload nginx
 ```
 
 ## 7. 所有机器：拉取代码并安装依赖
@@ -340,7 +518,7 @@ WX_APPID=你的小程序AppID
 WX_SECRET=你的小程序AppSecret
 WECHAT_VIDEO_MEDIA_TYPE=2
 
-S3_ENDPOINT=http://10.0.0.1:9000
+S3_ENDPOINT=http://100.118.156.1:9000
 S3_ACCESS_KEY=convertduck
 S3_SECRET_KEY=请替换成MinIO密码
 S3_BUCKET=convertduck
@@ -374,19 +552,19 @@ nano .env
 NODE_ENV=production
 PORT=3000
 
-DB_HOST=10.0.0.1
+DB_HOST=100.118.156.1
 DB_USER=convertduck
 DB_PASSWORD=请替换成数据库密码
 DB_NAME=convertduck
 
-REDIS_URL=redis://:请替换成Redis密码@10.0.0.1:6379
+REDIS_URL=redis://:请替换成Redis密码@100.118.156.1:6379
 
 JWT_SECRET=必须和主机器相同
 WX_APPID=你的小程序AppID
 WX_SECRET=你的小程序AppSecret
 WECHAT_VIDEO_MEDIA_TYPE=2
 
-S3_ENDPOINT=http://10.0.0.1:9000
+S3_ENDPOINT=http://100.118.156.1:9000
 S3_ACCESS_KEY=convertduck
 S3_SECRET_KEY=请替换成MinIO密码
 S3_BUCKET=convertduck
@@ -493,9 +671,9 @@ curl https://files.xiwei1993.xyz/minio/health/live
 
 ```bash
 curl http://127.0.0.1:3000/health
-mysql -h 10.0.0.1 -u convertduck -p -e "SELECT 1"
-redis-cli -h 10.0.0.1 -a 请替换成Redis密码 ping
-curl http://10.0.0.1:9000/minio/health/live
+mysql -h 100.118.156.1 -u convertduck -p -e "SELECT 1"
+redis-cli -h 100.118.156.1 -a 请替换成Redis密码 ping
+curl http://100.118.156.1:9000/minio/health/live
 ```
 
 端到端验证：
@@ -581,7 +759,7 @@ systemctl status nginx
 ```bash
 cat /opt/convertduck/server/.env | grep WORKER_ROLES
 pm2 logs convertduck-worker
-redis-cli -h 10.0.0.1 -a 请替换成Redis密码 ping
+redis-cli -h 100.118.156.1 -a 请替换成Redis密码 ping
 ```
 
 `WORKER_ROLES` 必须包含 `document`、`video` 或二者。主机器如果留空，Worker 即使启动也不会消费队列。
@@ -591,7 +769,7 @@ redis-cli -h 10.0.0.1 -a 请替换成Redis密码 ping
 检查：
 
 ```bash
-curl http://10.0.0.1:9000/minio/health/live
+curl http://100.118.156.1:9000/minio/health/live
 curl https://files.xiwei1993.xyz/minio/health/live
 mc ls local/convertduck
 ```

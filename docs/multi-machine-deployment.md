@@ -119,8 +119,15 @@ docker run -d \
 
 ```bash
 # 安装 mc 客户端
-curl -fsSL https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64|amd64) MC_ARCH="linux-amd64" ;;
+  aarch64|arm64) MC_ARCH="linux-arm64" ;;
+  *) echo "Unsupported architecture: $ARCH" && exit 1 ;;
+esac
+curl -fsSL "https://dl.min.io/client/mc/release/${MC_ARCH}/mc" -o /usr/local/bin/mc
 chmod +x /usr/local/bin/mc
+mc --version
 
 mc alias set local https://files.xiwei1993.xyz:9000 convertduck 请换成强密码
 mc mb local/convertduck
