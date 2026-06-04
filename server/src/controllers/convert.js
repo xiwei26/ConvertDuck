@@ -2,30 +2,28 @@ const fs = require('fs');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const Joi = require('joi');
-const Queue = require('bull');
 const config = require('../config');
 const wechat = require('../services/wechat');
+const storage = require('../services/storage');
+const {
+  getQueueForType,
+  buildTaskId,
+  findJobByTaskId,
+  userHasActiveJob
+} = require('../services/convertQueues');
 const {
   createAuditMediaToken,
   verifyAuditMediaToken
 } = require('../utils/wechatContentSecurity');
 
-const convertQueue = new Queue('convert', config.redisUrl, {
-  defaultJobOptions: {
-    attempts: 2,
-    backoff: {
-      type: 'fixed',
-      delay: 2000
-    },
-    timeout: 120000,
-    removeOnComplete: { count: 100 },
-    removeOnFail: { count: 200 }
-  }
-});
-
+// Jobs are split into convert:document and convert:video queues.
 const IMAGE_MAX_SIZE = 10 * 1024 * 1024;
 const VIDEO_MAX_SIZE = 50 * 1024 * 1024;
 const DOC_MAX_SIZE = 20 * 1024 * 1024;
+const MULTIPART_PART_SIZE = 5 * 1024 * 1024;
+const PRESIGNED_UPLOAD_EXPIRES_SECONDS = 15 * 60;
+const PRESIGNED_DOWNLOAD_EXPIRES_SECONDS = 5 * 60;
+const PRESIGNED_AUDIT_EXPIRES_SECONDS = 60 * 60;
 
 const allowedImageMime = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const allowedVideoMime = new Set(['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/webm']);
@@ -41,8 +39,7 @@ const allowedDocMime = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 ]);
 
-// 文档扩展名 → MIME 映射（用于分片上传合并时推断 MIME）
-const docExtToMime = {
+const extToMime = {
   '.pdf': 'application/pdf',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -52,11 +49,32 @@ const docExtToMime = {
   '.xls': 'application/vnd.ms-excel',
   '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   '.ppt': 'application/vnd.ms-powerpoint',
-  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.avi': 'video/x-msvideo',
+  '.webm': 'video/webm'
 };
 
-const uploadSchema = Joi.object({
-  type: Joi.string().valid('image', 'video', 'document').required(),
+const validDocumentConversions = {
+  pdf: ['docx', 'png', 'jpg'],
+  png: ['pdf'],
+  jpg: ['pdf'],
+  jpeg: ['pdf'],
+  doc: ['pdf'],
+  docx: ['pdf'],
+  xls: ['pdf'],
+  xlsx: ['pdf'],
+  ppt: ['pdf'],
+  pptx: ['pdf']
+};
+
+const conversionSchema = Joi.object({
+  type: Joi.string().valid('video', 'document').required(),
+  s3Key: Joi.string().optional(),
+  fileName: Joi.string().max(255).optional(),
+  fileSize: Joi.number().integer().min(1).optional(),
+  mimeType: Joi.string().allow('').optional(),
   sourceFormat: Joi.string().when('type', {
     is: 'document',
     then: Joi.string().valid('pdf', 'png', 'jpg', 'jpeg', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx').required(),
@@ -70,8 +88,37 @@ const uploadSchema = Joi.object({
   pageSize: Joi.string().valid('default', 'a4', 'letter').default('default')
 });
 
+const uploadUrlSchema = Joi.object({
+  type: Joi.string().valid('video', 'document').required(),
+  fileName: Joi.string().max(255).required(),
+  fileSize: Joi.number().integer().min(1).required(),
+  mimeType: Joi.string().allow('').optional(),
+  sourceFormat: Joi.string().allow('').optional()
+});
+
+const multipartPartSchema = Joi.object({
+  s3Key: Joi.string().required(),
+  uploadId: Joi.string().required(),
+  partNumber: Joi.number().integer().min(1).max(10000).required()
+});
+
+const multipartCompleteSchema = Joi.object({
+  s3Key: Joi.string().required(),
+  uploadId: Joi.string().required(),
+  parts: Joi.array().items(Joi.object({
+    partNumber: Joi.number().integer().min(1).max(10000).required(),
+    eTag: Joi.string().required()
+  })).min(1).required()
+});
+
+function removeLocalFile(file) {
+  if (file && file.path) {
+    fs.unlink(file.path, () => {});
+  }
+}
+
 function getSourceFormat(file) {
-  return path.extname(file.originalname).replace('.', '').toLowerCase();
+  return path.extname(file.originalname || file.fileName || '').replace('.', '').toLowerCase();
 }
 
 function getAuditMediaUrl(file) {
@@ -79,7 +126,106 @@ function getAuditMediaUrl(file) {
   return `${config.publicBaseUrl}/api/convert/audit-media/${encodeURIComponent(file.filename)}?token=${token}`;
 }
 
-// 校验上传文件大小、MIME 类型和转换参数，创建 Bull 转换任务。
+function normalizeExt(fileName, sourceFormat) {
+  const fromName = path.extname(fileName || '').toLowerCase();
+  if (fromName) return fromName;
+  return sourceFormat ? `.${String(sourceFormat).toLowerCase()}` : '';
+}
+
+function inferMime(fileName, mimeType, sourceFormat) {
+  if (mimeType && mimeType !== 'application/octet-stream') {
+    return mimeType;
+  }
+  return extToMime[normalizeExt(fileName, sourceFormat)] || mimeType || 'application/octet-stream';
+}
+
+function buildUploadKey(userId, fileName, sourceFormat) {
+  const ext = normalizeExt(fileName, sourceFormat);
+  return `uploads/${userId}/${uuidv4()}${ext}`;
+}
+
+function userOwnsS3Key(userId, s3Key) {
+  return typeof s3Key === 'string' && s3Key.startsWith(`uploads/${userId}/`);
+}
+
+function validateFileMetadata(type, fileName, fileSize, mimeType, sourceFormat) {
+  const mimetype = inferMime(fileName, mimeType, sourceFormat);
+  const size = Number(fileSize || 0);
+
+  let allowedMime;
+  let maxSize;
+  if (type === 'video') {
+    allowedMime = allowedVideoMime;
+    maxSize = VIDEO_MAX_SIZE;
+  } else if (type === 'document') {
+    allowedMime = allowedDocMime;
+    maxSize = DOC_MAX_SIZE;
+  } else {
+    const error = new Error('不支持的转换类型');
+    error.status = 400;
+    throw error;
+  }
+
+  if (!allowedMime.has(mimetype)) {
+    const error = new Error('不支持的文件类型');
+    error.status = 400;
+    throw error;
+  }
+
+  if (size < 1) {
+    const error = new Error('文件大小无效');
+    error.status = 400;
+    throw error;
+  }
+
+  if (size > maxSize) {
+    const sizeLabel = type === 'video' ? '50MB' : '20MB';
+    const error = new Error(`文件不能超过${sizeLabel}`);
+    error.status = 400;
+    throw error;
+  }
+
+  return {
+    mimetype,
+    size
+  };
+}
+
+function validateConversion(value, file) {
+  const originalName = file.originalname || value.fileName || 'file';
+  const sourceFormat = value.sourceFormat || getSourceFormat(file);
+
+  validateFileMetadata(
+    value.type,
+    originalName,
+    file.size || value.fileSize,
+    file.mimetype || value.mimeType,
+    sourceFormat
+  );
+
+  if (value.type === 'video' && value.targetFormat !== 'gif') {
+    const error = new Error('当前仅支持视频转GIF');
+    error.status = 400;
+    throw error;
+  }
+
+  if (value.type === 'document') {
+    const allowed = validDocumentConversions[sourceFormat];
+    if (!allowed || !allowed.includes(value.targetFormat)) {
+      const error = new Error(`暂不支持 ${sourceFormat} 转 ${value.targetFormat}`);
+      error.status = 400;
+      throw error;
+    }
+  }
+
+  return {
+    sourceFormat,
+    originalName,
+    mimetype: inferMime(originalName, file.mimetype || value.mimeType, sourceFormat),
+    size: Number(file.size || value.fileSize)
+  };
+}
+
 async function upload(req, res, next) {
   try {
     if (!req.file) {
@@ -91,7 +237,6 @@ async function upload(req, res, next) {
   }
 }
 
-// 图片功能审核：先调用微信内容安全接口，安全后小程序才继续本地转换。
 async function checkImage(req, res, next) {
   try {
     if (!req.file) {
@@ -99,20 +244,20 @@ async function checkImage(req, res, next) {
     }
 
     if (!allowedImageMime.has(req.file.mimetype)) {
-      fs.unlink(req.file.path, () => {});
+      removeLocalFile(req.file);
       return res.status(400).json({ message: '不支持的图片类型' });
     }
 
     if (req.file.size > IMAGE_MAX_SIZE) {
-      fs.unlink(req.file.path, () => {});
+      removeLocalFile(req.file);
       return res.status(400).json({ message: '图片不能超过10MB' });
     }
 
     await wechat.checkImageContent(req.file.path);
-    fs.unlink(req.file.path, () => {});
+    removeLocalFile(req.file);
     return res.json({ safe: true });
   } catch (error) {
-    if (req.file && req.file.path) fs.unlink(req.file.path, () => {});
+    removeLocalFile(req.file);
     return next(error);
   }
 }
@@ -139,7 +284,6 @@ async function auditMedia(req, res, next) {
   }
 }
 
-// 接收单个分片，写入 chunks/{fileId}/{chunkIndex} 文件。
 async function uploadChunk(req, res, next) {
   try {
     if (!req.file) {
@@ -154,7 +298,6 @@ async function uploadChunk(req, res, next) {
     const chunksDir = path.join(config.uploadDir, 'chunks', fileId);
     fs.mkdirSync(chunksDir, { recursive: true });
 
-    // 将缓冲区内容写入目标位置
     const destPath = path.join(chunksDir, `chunk_${chunkIndex}`);
     fs.writeFileSync(destPath, req.file.buffer);
 
@@ -164,7 +307,6 @@ async function uploadChunk(req, res, next) {
   }
 }
 
-// 合并所有分片为完整文件，然后创建转换任务。
 async function uploadMerge(req, res, next) {
   try {
     const { fileId, totalChunks, originalName, type, targetFormat, sourceFormat, startTime, duration, width, fps, pageSize } = req.body;
@@ -177,11 +319,9 @@ async function uploadMerge(req, res, next) {
       return res.status(400).json({ message: '分片目录不存在' });
     }
 
-    // 读取并合并所有分片
     const ext = path.extname(originalName || 'file').toLowerCase();
     const mergedFilename = `${uuidv4()}${ext}`;
     const mergedPath = path.join(config.uploadDir, mergedFilename);
-
     const writeStream = fs.createWriteStream(mergedPath);
     let totalSize = 0;
 
@@ -203,26 +343,15 @@ async function uploadMerge(req, res, next) {
       writeStream.on('error', reject);
     });
 
-    // 清理分片目录
     fs.rmSync(chunksDir, { recursive: true, force: true });
 
-    // 推断 MIME 类型
-    let mimetype = 'application/octet-stream';
-    if (ext === '.mp4') mimetype = 'video/mp4';
-    else if (ext === '.mov') mimetype = 'video/quicktime';
-    else if (docExtToMime[ext]) mimetype = docExtToMime[ext];
-
-    // 构造与 multer 类似的 file 对象以便复用转换逻辑
-    const mergedFile = {
+    req.file = {
       path: mergedPath,
       originalname: originalName || `file${ext}`,
-      mimetype,
+      mimetype: extToMime[ext] || 'application/octet-stream',
       size: totalSize,
       filename: mergedFilename
     };
-
-    // 模拟 req.file
-    req.file = mergedFile;
 
     req.body = {
       type,
@@ -235,166 +364,300 @@ async function uploadMerge(req, res, next) {
       pageSize
     };
 
-    return await createConvertJob(req, res, mergedFile);
+    return await createConvertJob(req, res, req.file);
   } catch (error) {
     return next(error);
   }
 }
 
-// 校验并创建转换任务（原有 upload 的逻辑提取为公共函数）
-async function createConvertJob(req, res, file) {
+async function getUploadUrl(req, res, next) {
   try {
-    // 单用户单任务：检查是否有活跃或等待中的任务
-    const activeJobs = await convertQueue.getJobs(['active', 'waiting']);
-    const userHasActiveJob = activeJobs.some(job => job.data.userId === req.user.id);
-    if (userHasActiveJob) {
-      fs.unlink(file.path, () => {});
+    if (await userHasActiveJob(req.user.id)) {
       return res.status(429).json({ message: '您有正在进行的转换任务，请等待完成后再试' });
     }
 
-    const { value, error } = uploadSchema.validate(req.body);
+    const { value, error } = uploadUrlSchema.validate(req.body);
     if (error) {
-      fs.unlink(file.path, () => {});
       return res.status(400).json({ message: error.message });
     }
 
-    const isImage = value.type === 'image';
-    const isVideo = value.type === 'video';
-    const isDoc = value.type === 'document';
+    const { mimetype } = validateFileMetadata(
+      value.type,
+      value.fileName,
+      value.fileSize,
+      value.mimeType,
+      value.sourceFormat
+    );
 
-    // 校验 MIME 类型
-    let allowedMime;
-    let maxSize;
-    if (isImage) {
-      allowedMime = allowedImageMime;
-      maxSize = IMAGE_MAX_SIZE;
-    } else if (isVideo) {
-      allowedMime = allowedVideoMime;
-      maxSize = VIDEO_MAX_SIZE;
-    } else if (isDoc) {
-      allowedMime = allowedDocMime;
-      maxSize = DOC_MAX_SIZE;
+    const s3Key = buildUploadKey(req.user.id, value.fileName, value.sourceFormat);
+    const uploadUrl = await storage.getPresignedUploadUrl(
+      s3Key,
+      PRESIGNED_UPLOAD_EXPIRES_SECONDS,
+      mimetype
+    );
+
+    return res.json({
+      s3Key,
+      uploadUrl,
+      method: 'PUT',
+      headers: {
+        'content-type': mimetype
+      },
+      expiresIn: PRESIGNED_UPLOAD_EXPIRES_SECONDS
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function multipartInit(req, res, next) {
+  try {
+    if (await userHasActiveJob(req.user.id)) {
+      return res.status(429).json({ message: '您有正在进行的转换任务，请等待完成后再试' });
     }
 
-    if (!allowedMime.has(file.mimetype)) {
-      fs.unlink(file.path, () => {});
-      return res.status(400).json({ message: '不支持的文件类型' });
+    const { value, error } = uploadUrlSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ message: error.message });
     }
 
-    if (file.size > maxSize) {
-      fs.unlink(file.path, () => {});
-      const sizeLabel = isImage ? '10MB' : isVideo ? '50MB' : '20MB';
-      return res.status(400).json({ message: `文件不能超过${sizeLabel}` });
+    const { mimetype } = validateFileMetadata(
+      value.type,
+      value.fileName,
+      value.fileSize,
+      value.mimeType,
+      value.sourceFormat
+    );
+
+    const s3Key = buildUploadKey(req.user.id, value.fileName, value.sourceFormat);
+    const multipart = await storage.createMultipartUpload(s3Key, mimetype);
+
+    return res.json({
+      s3Key,
+      uploadId: multipart.uploadId,
+      partSize: MULTIPART_PART_SIZE,
+      expiresIn: PRESIGNED_UPLOAD_EXPIRES_SECONDS
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function multipartPartUrl(req, res, next) {
+  try {
+    const { value, error } = multipartPartSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ message: error.message });
     }
 
-    // 视频转换目前仅支持转 GIF
-    if (isVideo && value.targetFormat !== 'gif') {
-      fs.unlink(file.path, () => {});
-      return res.status(400).json({ message: '当前仅支持视频转GIF' });
+    if (!userOwnsS3Key(req.user.id, value.s3Key)) {
+      return res.status(403).json({ message: '无权访问该文件' });
     }
+
+    const uploadUrl = await storage.getPresignedMultipartPartUrl(
+      value.s3Key,
+      value.uploadId,
+      value.partNumber,
+      PRESIGNED_UPLOAD_EXPIRES_SECONDS
+    );
+
+    return res.json({
+      uploadUrl,
+      method: 'PUT',
+      headers: {},
+      partNumber: value.partNumber,
+      expiresIn: PRESIGNED_UPLOAD_EXPIRES_SECONDS
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function multipartComplete(req, res, next) {
+  try {
+    const { value, error } = multipartCompleteSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    if (!userOwnsS3Key(req.user.id, value.s3Key)) {
+      return res.status(403).json({ message: '无权访问该文件' });
+    }
+
+    await storage.completeMultipartUpload(value.s3Key, value.uploadId, value.parts);
+    return res.json({ s3Key: value.s3Key });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function createJob(req, res, next) {
+  try {
+    const { value, error } = conversionSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ message: error.message });
+    }
+
+    if (!userOwnsS3Key(req.user.id, value.s3Key)) {
+      return res.status(403).json({ message: '无权访问该文件' });
+    }
+
+    const file = {
+      s3Key: value.s3Key,
+      originalname: value.fileName || path.basename(value.s3Key),
+      mimetype: inferMime(value.fileName, value.mimeType, value.sourceFormat),
+      size: value.fileSize
+    };
+
+    return await createConvertJob(req, res, file, value);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function ensureS3File(req, file, value, metadata) {
+  if (file.s3Key) {
+    return file.s3Key;
+  }
+
+  const s3Key = buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
+  await storage.uploadLocalFile(s3Key, file.path, metadata.mimetype);
+  return s3Key;
+}
+
+async function createConvertJob(req, res, file, validatedBody) {
+  try {
+    if (await userHasActiveJob(req.user.id)) {
+      removeLocalFile(file);
+      return res.status(429).json({ message: '您有正在进行的转换任务，请等待完成后再试' });
+    }
+
+    const validation = validatedBody ? { value: validatedBody, error: null } : conversionSchema.validate(req.body);
+    const body = validation.value;
+    const validationError = validation.error;
+    if (validationError) {
+      removeLocalFile(file);
+      return res.status(400).json({ message: validationError.message });
+    }
+
+    const metadata = validateConversion(body, file);
+    const s3Key = await ensureS3File(req, file, body, metadata);
 
     let securityAudit = null;
-    if (isVideo) {
+    if (body.type === 'video') {
+      const mediaUrl = await storage.getPresignedDownloadUrl(
+        s3Key,
+        PRESIGNED_AUDIT_EXPIRES_SECONDS,
+        metadata.originalName
+      );
+
       securityAudit = await wechat.submitMediaContentCheck({
-        mediaUrl: getAuditMediaUrl(file),
+        mediaUrl,
         mediaType: config.wx.videoMediaType,
         openid: req.user.openid
       });
     }
 
-    // 文档转换校验
-    if (isDoc) {
-      const sourceFormat = value.sourceFormat || getSourceFormat(file);
-      const validConversions = {
-        pdf: ['docx', 'png', 'jpg'],
-        png: ['pdf'],
-        jpg: ['pdf'],
-        jpeg: ['pdf'],
-        doc: ['pdf'],
-        docx: ['pdf'],
-        xls: ['pdf'],
-        xlsx: ['pdf'],
-        ppt: ['pdf'],
-        pptx: ['pdf']
-      };
-      const allowed = validConversions[sourceFormat];
-      if (!allowed || !allowed.includes(value.targetFormat)) {
-        fs.unlink(file.path, () => {});
-        return res.status(400).json({ message: `暂不支持 ${sourceFormat} 转 ${value.targetFormat}` });
-      }
+    const queue = getQueueForType(body.type);
+    if (!queue) {
+      removeLocalFile(file);
+      return res.status(400).json({ message: '不支持的转换类型' });
     }
 
-    const job = await convertQueue.add({
+    const job = await queue.add({
       userId: req.user.id,
       file: {
-        path: file.path,
-        originalName: file.originalname,
-        size: file.size,
-        mimetype: file.mimetype
+        s3Key,
+        originalName: metadata.originalName,
+        size: metadata.size,
+        mimetype: metadata.mimetype
       },
       options: {
-        type: value.type,
-        sourceFormat: value.sourceFormat || getSourceFormat(file),
-        targetFormat: value.targetFormat,
-        startTime: value.startTime,
-        duration: value.duration,
-        width: value.width,
-        fps: value.fps,
-        pageSize: value.pageSize
+        type: body.type,
+        sourceFormat: metadata.sourceFormat,
+        targetFormat: body.targetFormat,
+        startTime: body.startTime,
+        duration: body.duration,
+        width: body.width,
+        fps: body.fps,
+        pageSize: body.pageSize
       },
       securityAudit
     });
 
+    removeLocalFile(file);
     return res.status(202).json({
-      taskId: String(job.id),
+      taskId: buildTaskId(body.type, job.id),
       status: 'queued'
     });
   } catch (error) {
-    if (file && file.path) fs.unlink(file.path, () => {});
-    return next(error);
+    removeLocalFile(file);
+    return error.status ? res.status(error.status).json({ message: error.message }) : Promise.reject(error);
   }
 }
 
-// 查询任务状态和转换进度。
 async function status(req, res, next) {
   try {
-    const job = await convertQueue.getJob(req.params.taskId);
-    if (!job || job.data.userId !== req.user.id) {
+    const found = await findJobByTaskId(req.params.taskId);
+    if (!found || found.job.data.userId !== req.user.id) {
       return res.status(404).json({ message: '任务不存在' });
     }
 
-    const state = await job.getState();
+    const state = await found.job.getState();
+    const result = found.job.returnvalue ? { ...found.job.returnvalue } : null;
+    if (state === 'completed' && result && result.s3Key) {
+      result.downloadUrl = await storage.getPresignedDownloadUrl(
+        result.s3Key,
+        PRESIGNED_DOWNLOAD_EXPIRES_SECONDS,
+        result.fileName
+      );
+    }
+
     return res.json({
-      taskId: String(job.id),
+      taskId: buildTaskId(found.type, found.job.id),
       status: state,
-      progress: job.progress(),
-      failedReason: job.failedReason || null,
-      result: job.returnvalue || null
+      progress: found.job.progress(),
+      failedReason: found.job.failedReason || null,
+      result
     });
   } catch (error) {
     return next(error);
   }
 }
 
-// 只允许任务所属用户下载转换后的文件。
 async function download(req, res, next) {
   try {
-    const job = await convertQueue.getJob(req.params.taskId);
-    if (!job || job.data.userId !== req.user.id) {
+    const found = await findJobByTaskId(req.params.taskId);
+    if (!found || found.job.data.userId !== req.user.id) {
       return res.status(404).json({ message: '任务不存在' });
     }
 
-    const state = await job.getState();
-    const result = job.returnvalue;
-    if (state !== 'completed' || !result || !result.outputPath) {
+    const state = await found.job.getState();
+    const result = found.job.returnvalue;
+    if (state !== 'completed' || !result) {
       return res.status(400).json({ message: '任务尚未完成' });
     }
 
-    if (!fs.existsSync(result.outputPath)) {
-      return res.status(404).json({ message: '文件已过期' });
+    if (result.s3Key) {
+      const downloadUrl = await storage.getPresignedDownloadUrl(
+        result.s3Key,
+        PRESIGNED_DOWNLOAD_EXPIRES_SECONDS,
+        result.fileName
+      );
+      if (req.query.redirect === '0') {
+        return res.json({
+          downloadUrl,
+          fileName: result.fileName
+        });
+      }
+      return res.redirect(302, downloadUrl);
     }
 
-    return res.download(result.outputPath, result.fileName || path.basename(result.outputPath));
+    if (result.outputPath && fs.existsSync(result.outputPath)) {
+      return res.download(result.outputPath, result.fileName || path.basename(result.outputPath));
+    }
+
+    return res.status(404).json({ message: '文件已过期' });
   } catch (error) {
     return next(error);
   }
@@ -406,6 +669,11 @@ module.exports = {
   upload,
   uploadChunk,
   uploadMerge,
+  getUploadUrl,
+  createJob,
+  multipartInit,
+  multipartPartUrl,
+  multipartComplete,
   status,
   download
 };

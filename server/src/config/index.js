@@ -4,6 +4,17 @@ const dotenv = require('dotenv');
 // 读取 server/.env 中的运行配置。
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+function parseWorkerRoles() {
+  const raw = Object.prototype.hasOwnProperty.call(process.env, 'WORKER_ROLES')
+    ? process.env.WORKER_ROLES
+    : 'video,document';
+
+  return String(raw || '')
+    .split(',')
+    .map((role) => role.trim())
+    .filter(Boolean);
+}
+
 module.exports = {
   port: Number(process.env.PORT || 3000),
   db: {
@@ -24,6 +35,15 @@ module.exports = {
     apiUrl: process.env.EXCHANGE_RATE_API_URL || 'https://api.frankfurter.dev/v2/rates',
     ttlMs: Number(process.env.EXCHANGE_RATE_CACHE_TTL_MS || 6 * 60 * 60 * 1000)
   },
+  s3: {
+    endpoint: process.env.S3_ENDPOINT || 'http://localhost:9000',
+    accessKey: process.env.S3_ACCESS_KEY || '',
+    secretKey: process.env.S3_SECRET_KEY || '',
+    bucket: process.env.S3_BUCKET || 'convertduck',
+    region: process.env.S3_REGION || 'us-east-1',
+    publicUrl: process.env.S3_PUBLIC_URL || process.env.S3_ENDPOINT || 'http://localhost:9000'
+  },
+  workerRoles: parseWorkerRoles(),
   uploadDir: path.resolve(__dirname, '../../tmp/uploads'),
   outputDir: path.resolve(__dirname, '../../tmp/outputs')
 };

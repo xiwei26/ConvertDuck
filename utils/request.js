@@ -1,4 +1,5 @@
 const BASE_URL = "https://api.xiwei1993.xyz";
+const STORAGE_URL = "https://files.xiwei1993.xyz";
 
 // 统一请求封装：自动带 token，并处理常见错误。
 function request(options) {
@@ -47,5 +48,6 @@ function request(options) {
 
 module.exports = {
   BASE_URL,
+  STORAGE_URL,
   request
 };

@@ -26,4 +26,13 @@ assert.deepStrictEqual(anonymousOptions.header, {
   Authorization: ""
 });
 
+const storageOptions = buildAuthenticatedDownloadOptions({
+  url: "https://files.xiwei1993.xyz/convertduck/outputs/1/file.gif?X-Amz-Signature=test",
+  token: "test-token"
+});
+
+assert.deepStrictEqual(storageOptions.header, {
+  Authorization: ""
+});
+
 console.log("result download options ok");

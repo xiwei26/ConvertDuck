@@ -1,3 +1,4 @@
+const { BASE_URL, request } = require("../../utils/request");
 const { buildAuthenticatedDownloadOptions } = require("../../utils/download");
 const { logUserAction } = require("../../utils/debug");
 
@@ -43,81 +44,48 @@ Page({
       isImageLike: this.data.isImageLike,
       hasSource: Boolean(source)
     });
+
     if (!source) {
       wx.showToast({ title: "暂无可保存文件", icon: "none" });
       return;
     }
 
-    // 文档类型直接下载保存到本地文件
     if (this.data.isDocument) {
       this.saveDocumentFile(source);
       return;
     }
 
-    // 先确保有相册写入权限，再执行保存
     this.ensureWritePermission()
       .then(() => {
-      this.setData({ saving: true });
-      if (source.indexOf("http") === 0) {
-        const token = wx.getStorageSync("token");
-        const downloadOptions = buildAuthenticatedDownloadOptions({ url: source, token });
-        downloadOptions.success = (res) => {
-          if (res.statusCode === 200) {
-            this.saveLocalFile(res.tempFilePath).finally(() => {
+        this.setData({ saving: true });
+        if (source.indexOf("http") === 0) {
+          this.downloadToTempFile(source)
+            .then((tempFilePath) => this.saveLocalFile(tempFilePath))
+            .catch((error) => this.showDownloadError(error))
+            .finally(() => {
               this.setData({ saving: false });
             });
-          } else if (res.statusCode === 401) {
-            wx.showToast({ title: "登录已过期，请重新登录", icon: "none" });
-            this.setData({ saving: false });
-          } else {
-            wx.showToast({ title: "下载失败", icon: "none" });
-            this.setData({ saving: false });
-          }
-        };
-        downloadOptions.fail = (err) => {
-          const errMsg = err.errMsg || "";
-          if (errMsg.indexOf("url not in domain list") > -1) {
-            wx.showToast({ title: "下载地址未配置合法域名", icon: "none" });
-          } else if (errMsg.indexOf("timeout") > -1) {
-            wx.showToast({ title: "下载超时", icon: "none" });
-          } else {
-            wx.showToast({ title: "下载失败", icon: "none" });
-          }
-          this.setData({ saving: false });
-        };
-        wx.downloadFile({
-          url: downloadOptions.url,
-          timeout: downloadOptions.timeout,
-          header: downloadOptions.header,
-          success: downloadOptions.success,
-          fail: downloadOptions.fail
-        });
-        return;
-      }
+          return;
+        }
 
         this.saveLocalFile(source).finally(() => {
           this.setData({ saving: false });
         });
       })
-      .catch(() => {
-        // 权限被拒绝，已在 ensureWritePermission 中处理 UI 提示
-      });
+      .catch(() => {});
   },
 
-  // 文档文件保存：下载后通过 wx.saveFileToDisk 或打开文档
   saveDocumentFile(source) {
     this.setData({ saving: true });
 
     const doSave = (tempFilePath) => {
-      // 尝试使用 saveFileToDisk（基础库 2.11.0+）
       if (wx.saveFileToDisk) {
         wx.saveFileToDisk({
           filePath: tempFilePath,
           success: () => {
             wx.showToast({ title: "已保存到本地", icon: "success" });
           },
-          fail: (err) => {
-            // saveFileToDisk 失败，降级为打开文档预览
+          fail: () => {
             this.openDocument(tempFilePath);
           },
           complete: () => {
@@ -127,53 +95,84 @@ Page({
         return;
       }
 
-      // 降级方案：直接用 openDocument 打开，用户可在预览中转发/保存
       this.openDocument(tempFilePath);
       this.setData({ saving: false });
     };
 
     if (source.indexOf("http") === 0) {
-      const token = wx.getStorageSync("token");
-      const downloadOptions = buildAuthenticatedDownloadOptions({ url: source, token });
-      downloadOptions.success = (res) => {
-        if (res.statusCode === 200) {
-          doSave(res.tempFilePath);
-        } else if (res.statusCode === 401) {
-          wx.showToast({ title: "登录已过期，请重新登录", icon: "none" });
+      this.downloadToTempFile(source)
+        .then(doSave)
+        .catch((error) => {
+          this.showDownloadError(error);
           this.setData({ saving: false });
-        } else {
-          wx.showToast({ title: "下载失败", icon: "none" });
-          this.setData({ saving: false });
+        });
+      return;
+    }
+
+    doSave(source);
+  },
+
+  resolveDownloadSource(source) {
+    const apiPrefix = `${BASE_URL}/api/convert/download/`;
+    if (source.indexOf(apiPrefix) !== 0) {
+      return Promise.resolve(source);
+    }
+
+    const apiPath = source.slice(BASE_URL.length);
+    const separator = apiPath.indexOf("?") === -1 ? "?" : "&";
+    return request({ url: `${apiPath}${separator}redirect=0` })
+      .then((data) => {
+        const payload = data.data || data;
+        if (!payload.downloadUrl) {
+          throw new Error("下载地址生成失败");
         }
-      };
-      downloadOptions.fail = (err) => {
-        const errMsg = err.errMsg || "";
-        if (errMsg.indexOf("url not in domain list") > -1) {
-          wx.showToast({ title: "下载地址未配置合法域名", icon: "none" });
-        } else if (errMsg.indexOf("timeout") > -1) {
-          wx.showToast({ title: "下载超时", icon: "none" });
-        } else {
-          wx.showToast({ title: "下载失败", icon: "none" });
-        }
-        this.setData({ saving: false });
-      };
-      wx.downloadFile({
-        url: downloadOptions.url,
-        timeout: downloadOptions.timeout,
-        header: downloadOptions.header,
-        success: downloadOptions.success,
-        fail: downloadOptions.fail
+        return payload.downloadUrl;
       });
+  },
+
+  downloadToTempFile(source) {
+    return this.resolveDownloadSource(source)
+      .then((downloadSource) => new Promise((resolve, reject) => {
+        const token = wx.getStorageSync("token");
+        const downloadOptions = buildAuthenticatedDownloadOptions({ url: downloadSource, token });
+
+        wx.downloadFile({
+          url: downloadOptions.url,
+          timeout: downloadOptions.timeout,
+          header: downloadOptions.header,
+          success: (res) => {
+            if (res.statusCode === 200) {
+              resolve(res.tempFilePath);
+            } else if (res.statusCode === 401) {
+              const error = new Error("UNAUTHORIZED");
+              error.code = "UNAUTHORIZED";
+              reject(error);
+            } else {
+              reject(new Error(`DOWNLOAD_STATUS_${res.statusCode}`));
+            }
+          },
+          fail: reject
+        });
+      }));
+  },
+
+  showDownloadError(error) {
+    const errMsg = error && (error.errMsg || error.message || "");
+    if (error && error.code === "UNAUTHORIZED") {
+      wx.showToast({ title: "登录已过期，请重新登录", icon: "none" });
+    } else if (errMsg.indexOf("url not in domain list") > -1) {
+      wx.showToast({ title: "下载地址未配置合法域名", icon: "none" });
+    } else if (errMsg.indexOf("timeout") > -1) {
+      wx.showToast({ title: "下载超时", icon: "none" });
     } else {
-      doSave(source);
+      wx.showToast({ title: "下载失败", icon: "none" });
     }
   },
 
-  // 打开文档预览（降级方案）
   openDocument(filePath) {
     const format = this.data.format || "pdf";
     wx.openDocument({
-      filePath: filePath,
+      filePath,
       fileType: format,
       showMenu: true,
       success: () => {
@@ -185,7 +184,6 @@ Page({
     });
   },
 
-  // 检查并请求相册写入权限
   ensureWritePermission() {
     return new Promise((resolve, reject) => {
       wx.getSetting({

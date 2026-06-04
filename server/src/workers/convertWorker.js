@@ -1,29 +1,119 @@
 const fs = require('fs');
-const Queue = require('bull');
+const path = require('path');
+const { v4: uuidv4 } = require('uuid');
 const Redis = require('ioredis');
 const config = require('../config');
 const knex = require('../models/knex');
 const converter = require('../services/converter');
-
-const convertQueue = new Queue('convert', config.redisUrl, {
-  defaultJobOptions: {
-    attempts: 2,
-    backoff: {
-      type: 'fixed',
-      delay: 2000
-    },
-    timeout: 120000,
-    removeOnComplete: false,
-    removeOnFail: false
-  }
-});
+const storage = require('../services/storage');
+const { queues, queueNames, defaultJobOptions } = require('../services/convertQueues');
 
 const redis = new Redis(config.redisUrl);
 
-// Bull Worker：单用户同时只允许 1 个任务，失败自动重试 1 次。
-convertQueue.process(1, async (job) => {
+fs.mkdirSync(config.uploadDir, { recursive: true });
+fs.mkdirSync(config.outputDir, { recursive: true });
+
+const outputMimeByExt = {
+  '.gif': 'image/gif',
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+};
+
+function removeFile(filePath) {
+  if (filePath) {
+    fs.unlink(filePath, () => {});
+  }
+}
+
+function safeBaseName(name) {
+  return path.basename(name || `upload-${uuidv4()}`);
+}
+
+function workerInputPath(job) {
+  const queueSlug = job.queue.name.replace(/[^a-z0-9_-]+/gi, '-');
+  return path.join(config.uploadDir, `${queueSlug}-${job.id}-${safeBaseName(job.data.file.originalName)}`);
+}
+
+function outputKeyFor(job, result) {
+  const ext = path.extname(result.fileName || result.outputPath || '');
+  return `outputs/${job.data.userId}/${uuidv4()}${ext}`;
+}
+
+function outputMime(fileName) {
+  return outputMimeByExt[path.extname(fileName || '').toLowerCase()] || 'application/octet-stream';
+}
+
+async function recordHistory(job, status) {
+  await knex('conversion_history').insert({
+    user_id: job.data.userId,
+    type: job.data.options.type,
+    source_format: job.data.options.sourceFormat,
+    target_format: job.data.options.targetFormat,
+    file_size: job.data.file.size,
+    status
+  });
+}
+
+async function recordSuccess(job) {
+  await knex.transaction(async (trx) => {
+    await trx('conversion_history').insert({
+      user_id: job.data.userId,
+      type: job.data.options.type,
+      source_format: job.data.options.sourceFormat,
+      target_format: job.data.options.targetFormat,
+      file_size: job.data.file.size,
+      status: 'success'
+    });
+
+    await trx('users')
+      .where({ id: job.data.userId })
+      .increment('total_conversions', 1)
+      .update({ updated_at: trx.fn.now() });
+  });
+}
+
+async function prepareInput(job) {
+  if (!job.data.file.s3Key) {
+    return {
+      inputPath: job.data.file.path,
+      shouldRemove: Boolean(job.data.file.path)
+    };
+  }
+
+  const inputPath = workerInputPath(job);
+  await storage.downloadToFile(job.data.file.s3Key, inputPath);
+  return {
+    inputPath,
+    shouldRemove: true
+  };
+}
+
+async function convertByType(job, inputPath) {
+  const { type } = job.data.options;
+
+  if (type === 'video') {
+    return converter.videoToGif(inputPath, job.data.options, async (progress) => {
+      await job.progress(Math.max(5, Math.min(progress, 95)));
+    });
+  }
+
+  if (type === 'document') {
+    return converter.convertDocument(inputPath, job.data.options, async (progress) => {
+      await job.progress(Math.max(5, Math.min(progress, 95)));
+    });
+  }
+
+  throw new Error(`不支持的转换类型: ${type}`);
+}
+
+async function handleConvertJob(job) {
   const lockKey = `convertduck:lock:user:${job.data.userId}`;
-  const locked = await redis.set(lockKey, String(job.id), 'NX', 'EX', 120);
+  const locked = await redis.set(lockKey, String(job.id), 'NX', 'EX', 240);
+  let preparedInput = null;
+  let result = null;
 
   if (!locked) {
     throw new Error('同一用户同时只能处理一个任务');
@@ -31,67 +121,53 @@ convertQueue.process(1, async (job) => {
 
   try {
     await job.progress(5);
+    preparedInput = await prepareInput(job);
 
-    const { type } = job.data.options;
+    result = await convertByType(job, preparedInput.inputPath);
+    const s3Key = outputKeyFor(job, result);
 
-    let result;
-
-    if (type === 'video') {
-      // 视频转换：使用 FFmpeg
-      result = await converter.videoToGif(job.data.file.path, job.data.options, async (progress) => {
-        await job.progress(Math.max(5, Math.min(progress, 95)));
-      });
-    } else if (type === 'document') {
-      // 文档转换：使用 LibreOffice / pdf-lib
-      result = await converter.convertDocument(job.data.file.path, job.data.options, async (progress) => {
-        await job.progress(Math.max(5, Math.min(progress, 95)));
-      });
-    } else {
-      throw new Error(`不支持的转换类型: ${type}`);
-    }
-
-    await knex.transaction(async (trx) => {
-      await trx('conversion_history').insert({
-        user_id: job.data.userId,
-        type: job.data.options.type,
-        source_format: job.data.options.sourceFormat,
-        target_format: job.data.options.targetFormat,
-        file_size: job.data.file.size,
-        status: 'success'
-      });
-
-      await trx('users')
-        .where({ id: job.data.userId })
-        .increment('total_conversions', 1)
-        .update({ updated_at: trx.fn.now() });
-    });
-
+    await storage.uploadLocalFile(s3Key, result.outputPath, outputMime(result.fileName));
+    await recordSuccess(job);
     await job.progress(100);
 
-    return result;
+    return {
+      s3Key,
+      fileName: result.fileName
+    };
   } catch (error) {
     const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts || 1);
     if (isFinalAttempt) {
-      await knex('conversion_history').insert({
-        user_id: job.data.userId,
-        type: job.data.options.type,
-        source_format: job.data.options.sourceFormat,
-        target_format: job.data.options.targetFormat,
-        file_size: job.data.file.size,
-        status: 'failed'
-      });
+      await recordHistory(job, 'failed');
     }
     throw error;
   } finally {
-    // 无论成功或失败，都清理原始上传文件
-    fs.unlink(job.data.file.path, () => {});
+    if (preparedInput && preparedInput.shouldRemove) {
+      removeFile(preparedInput.inputPath);
+    }
+    if (result && result.outputPath) {
+      removeFile(result.outputPath);
+    }
     await redis.del(lockKey);
   }
-});
+}
 
-convertQueue.on('failed', (job, error) => {
-  // 记录失败原因，方便通过队列日志排查问题。
-  console.error(`转换任务失败 taskId=${job && job.id}:`, error.message);
-});
+function startQueueProcessor(role) {
+  const queue = queues[role];
+  if (!queue) {
+    console.warn(`未知 Worker 角色，已忽略: ${role}`);
+    return;
+  }
 
-console.log('转换鸭转换 Worker 已启动');
+  queue.process(1, handleConvertJob);
+  queue.on('failed', (job, error) => {
+    console.error(`转换任务失败 queue=${queue.name} taskId=${job && job.id}:`, error.message);
+  });
+}
+
+config.workerRoles.forEach(startQueueProcessor);
+
+console.log('转换鸭转换 Worker 已启动', {
+  roles: config.workerRoles,
+  queues: queueNames,
+  timeout: defaultJobOptions.timeout
+});
