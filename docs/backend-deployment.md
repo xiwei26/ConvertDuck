@@ -313,7 +313,7 @@ server {
 
     location / {
         proxy_pass http://100.118.156.1:9000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -428,7 +428,7 @@ server {
 
     location / {
         proxy_pass http://100.118.156.1:9000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -801,6 +801,23 @@ mc ls local/convertduck
 - `S3_PUBLIC_URL` 写错，应为小程序可访问的 HTTPS 域名。
 - Nginx `client_max_body_size` 太小。
 - 微信公众平台没有把 `files.xiwei1993.xyz` 配到 request/downloadFile 合法域名。
+
+如果小程序报 `SignatureDoesNotMatch`，按下面顺序查：
+
+```bash
+# 每台 API 机器都要执行，确认代码版本一致
+cd /opt/convertduck
+git rev-parse --short HEAD
+
+# 每台 API 机器都要执行，只比较输出，不要把真实密钥贴到公开渠道
+cd /opt/convertduck/server
+node -e "require('dotenv').config(); const crypto=require('crypto'); for (const k of ['S3_ENDPOINT','S3_PUBLIC_URL','S3_BUCKET','S3_ACCESS_KEY','S3_SECRET_KEY']) { const v=process.env[k]||''; console.log(k, k.includes('SECRET') ? crypto.createHash('sha256').update(v).digest('hex').slice(0,12) : v); }"
+
+# 主机器 Nginx 必须把 files 域名原样透传给 MinIO
+sudo nginx -T | grep -A20 'server_name files.xiwei1993.xyz'
+```
+
+`S3_PUBLIC_URL` 必须是 `https://files.xiwei1993.xyz`，所有 API 节点的 `S3_ACCESS_KEY`、`S3_SECRET_KEY`、`S3_BUCKET` 必须完全一致。`files.xiwei1993.xyz` 的 Nginx 配置必须包含 `proxy_set_header Host $http_host;`，否则 MinIO 看到的 Host 和后端签名时的 Host 不一致，会返回 `SignatureDoesNotMatch`。
 
 ### multipart-init 返回 500
 

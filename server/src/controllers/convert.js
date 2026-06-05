@@ -425,9 +425,7 @@ async function getUploadUrl(req, res, next) {
       s3Key,
       uploadUrl,
       method: 'PUT',
-      headers: {
-        'content-type': mimetype
-      },
+      headers: {},
       expiresIn: PRESIGNED_UPLOAD_EXPIRES_SECONDS
     });
   } catch (error) {

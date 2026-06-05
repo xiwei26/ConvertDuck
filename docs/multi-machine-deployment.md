@@ -264,9 +264,31 @@ server {
         proxy_pass http://convertduck_api/health;
     }
 }
+
+server {
+    listen 443 ssl http2;
+    server_name files.xiwei1993.xyz;
+
+    ssl_certificate     /path/to/files-cert.pem;
+    ssl_certificate_key /path/to/files-key.pem;
+
+    client_max_body_size 60m;
+
+    location / {
+        proxy_pass http://10.0.0.1:9000;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+    }
+}
 ```
 
 > **注意**：Nginx 到从机器的流量走 Tailscale 内网（10.0.0.x），延迟远低于公网。
+> `files.xiwei1993.xyz` 反代 MinIO 时必须保留原始 Host（`proxy_set_header Host $http_host;`），否则预签名 URL 容易出现 `SignatureDoesNotMatch`。
 
 ---
 
