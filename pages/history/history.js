@@ -13,19 +13,21 @@ Page({
 
   fetchHistory() {
     this.setData({ loading: true });
-    request({ url: "/api/history?limit=10" })
+    request({ url: "/api/user/history?limit=10" })
       .then((data) => {
-        const list = data.data || data.list || [];
+        const list = data.items || [];
         const records = list.slice(0, 10).map((item) => ({
           id: item.id,
           type: item.type || "image",
-          name: item.name || "转换文件",
-          formatName: `${(item.format || "").toUpperCase()} 转换`,
-          format: (item.format || "").toUpperCase(),
+          name: item.sourceFormat
+            ? `${item.sourceFormat.toUpperCase()} → ${item.targetFormat.toUpperCase()}`
+            : "转换文件",
+          formatName: `${(item.targetFormat || "").toUpperCase()} 转换`,
+          format: (item.targetFormat || "").toUpperCase(),
           url: item.url || item.fileUrl || "",
           status: item.status || "success",
           statusText: item.status === "failed" ? "失败" : "完成",
-          createdAt: item.createdAt || item.created_at || ""
+          createdAt: item.createdAt || ""
         }));
         this.setData({ records });
       })
