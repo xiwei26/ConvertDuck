@@ -1,4 +1,5 @@
 const { request } = require("./request");
+const auth = require("./auth");
 
 const DIRECT_UPLOAD_LIMIT = 5 * 1024 * 1024;
 const DEFAULT_PART_SIZE = 5 * 1024 * 1024;
@@ -78,12 +79,30 @@ function progress(callback, value, text) {
   }
 }
 
+function ensureLoggedIn() {
+  if (auth.getToken()) {
+    return Promise.resolve();
+  }
+  return auth.login();
+}
+
+function runWithAuthRetry(operation) {
+  return ensureLoggedIn()
+    .then(operation)
+    .catch((error) => {
+      if (error && error.message === "UNAUTHORIZED") {
+        return auth.login().then(operation);
+      }
+      throw error;
+    });
+}
+
 async function directUpload(options) {
   const fs = wx.getFileSystemManager();
   const mimeType = options.mimeType || inferMimeType(options.fileName, options.type, options.sourceFormat);
 
   progress(options.onProgress, 5, "准备上传...");
-  const ticket = await request({
+  const ticket = await runWithAuthRetry(() => request({
     url: "/api/convert/upload-url",
     method: "POST",
     data: {
@@ -93,7 +112,7 @@ async function directUpload(options) {
       mimeType,
       sourceFormat: options.sourceFormat || ""
     }
-  });
+  }));
 
   const uploadInfo = ticket.data || ticket;
   progress(options.onProgress, 20, "读取文件...");
@@ -114,7 +133,7 @@ async function multipartUpload(options) {
   const mimeType = options.mimeType || inferMimeType(options.fileName, options.type, options.sourceFormat);
 
   progress(options.onProgress, 5, "初始化上传...");
-  const initResult = await request({
+  const initResult = await runWithAuthRetry(() => request({
     url: "/api/convert/multipart-init",
     method: "POST",
     data: {
@@ -124,7 +143,7 @@ async function multipartUpload(options) {
       mimeType,
       sourceFormat: options.sourceFormat || ""
     }
-  });
+  }));
 
   const multipart = initResult.data || initResult;
   const partSize = Number(multipart.partSize || DEFAULT_PART_SIZE);
@@ -138,7 +157,7 @@ async function multipartUpload(options) {
 
     progress(options.onProgress, Math.round(index / totalParts * 75), `上传分片 ${partNumber}/${totalParts}`);
     const chunk = await readFile(fs, options.filePath, position, length);
-    const partTicket = await request({
+    const partTicket = await runWithAuthRetry(() => request({
       url: "/api/convert/multipart-part-url",
       method: "POST",
       data: {
@@ -146,7 +165,7 @@ async function multipartUpload(options) {
         uploadId: multipart.uploadId,
         partNumber
       }
-    });
+    }));
 
     const partInfo = partTicket.data || partTicket;
     const putResult = await putObject(partInfo.uploadUrl, chunk.data, partInfo.headers);
@@ -160,7 +179,7 @@ async function multipartUpload(options) {
   }
 
   progress(options.onProgress, 82, "合并文件...");
-  await request({
+  await runWithAuthRetry(() => request({
     url: "/api/convert/multipart-complete",
     method: "POST",
     data: {
@@ -168,7 +187,7 @@ async function multipartUpload(options) {
       uploadId: multipart.uploadId,
       parts
     }
-  });
+  }));
 
   return {
     s3Key: multipart.s3Key,
@@ -186,7 +205,7 @@ async function uploadFileToStorage(options) {
 async function uploadAndCreateConvertJob(options) {
   const uploaded = await uploadFileToStorage(options);
 
-  const job = await request({
+  const job = await runWithAuthRetry(() => request({
     url: "/api/convert/create-job",
     method: "POST",
     data: {
@@ -203,7 +222,7 @@ async function uploadAndCreateConvertJob(options) {
       fps: options.fps || 12,
       pageSize: options.pageSize || "default"
     }
-  });
+  }));
 
   return job.data || job;
 }

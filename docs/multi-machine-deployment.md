@@ -201,12 +201,12 @@ NODE_ENV=production
 PORT=3000
 
 # 本地服务（主机器通过 localhost 连接）
-DB_HOST=localhost
+DB_HOST=10.0.0.1
 DB_USER=convertduck
 DB_PASSWORD=数据库密码
 DB_NAME=convertduck
 
-REDIS_URL=redis://:Redis密码@localhost:6379
+REDIS_URL=redis://:Redis密码@10.0.0.1:6379
 
 JWT_SECRET=至少32位随机字符串
 WX_APPID=你的小程序AppID
@@ -278,7 +278,7 @@ server {
 
 ```bash
 apt update && apt upgrade -y
-apt install -y curl git unzip build-essential
+apt install -y curl git unzip build-essential default-mysql-client redis-tools
 
 # Node.js 20
 curl -fsSL https://deb.nodesource.com/setup_20.x | bash -

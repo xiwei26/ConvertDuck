@@ -39,7 +39,7 @@ API:   https://api.xiwei1993.xyz
 ```bash
 apt update
 apt upgrade -y
-apt install -y curl git unzip build-essential
+apt install -y curl git unzip build-essential default-mysql-client redis-tools
 ```
 
 安装 Tailscale：
@@ -506,12 +506,12 @@ nano .env
 NODE_ENV=production
 PORT=3000
 
-DB_HOST=localhost
+DB_HOST=100.118.156.1
 DB_USER=convertduck
 DB_PASSWORD=请替换成数据库密码
 DB_NAME=convertduck
 
-REDIS_URL=redis://:请替换成Redis密码@localhost:6379
+REDIS_URL=redis://:请替换成Redis密码@100.118.156.1:6379
 
 JWT_SECRET=请替换成至少32位随机字符串
 WX_APPID=你的小程序AppID
@@ -764,6 +764,27 @@ redis-cli -h 100.118.156.1 -a 请替换成Redis密码 ping
 
 `WORKER_ROLES` 必须包含 `document`、`video` 或二者。主机器如果留空，Worker 即使启动也不会消费队列。
 
+### upload-url 返回 401
+
+`POST /api/convert/upload-url` 返回 401 表示登录 token 无效或缺失。多 API 节点负载均衡时，最常见原因是各机器 `.env` 的 `JWT_SECRET` 不一致。
+
+检查每台 API 机器：
+
+```bash
+grep '^JWT_SECRET=' /opt/convertduck/server/.env
+pm2 restart convertduck-api
+```
+
+所有主机器、从机器的 `JWT_SECRET` 必须完全相同。改完后，在小程序开发者工具里清理缓存或退出登录后重新登录，再重新发起转换。
+
+如果 `JWT_SECRET` 一致，继续检查小程序本地是否有 token：
+
+```javascript
+wx.getStorageSync("token")
+```
+
+为空时需要重新登录。
+
 ### MinIO 上传或下载失败
 
 检查：
@@ -780,6 +801,48 @@ mc ls local/convertduck
 - `S3_PUBLIC_URL` 写错，应为小程序可访问的 HTTPS 域名。
 - Nginx `client_max_body_size` 太小。
 - 微信公众平台没有把 `files.xiwei1993.xyz` 配到 request/downloadFile 合法域名。
+
+### multipart-init 返回 500
+
+`POST /api/convert/multipart-init` 会直接调用 MinIO 初始化分片上传。最常见原因是 bucket 还没创建，尤其是 `mc` 客户端曾经因为架构不匹配执行失败时。
+
+先看 API 日志：
+
+```bash
+pm2 logs convertduck-api --lines 100
+```
+
+如果看到 `NoSuchBucket`、`The specified bucket does not exist` 或类似 MinIO/S3 错误，在主机器重新配置 `mc` 并创建 bucket：
+
+```bash
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64|amd64) MC_ARCH="linux-amd64" ;;
+  aarch64|arm64) MC_ARCH="linux-arm64" ;;
+  *) echo "Unsupported architecture: $ARCH" && exit 1 ;;
+esac
+
+curl -fsSL "https://dl.min.io/client/mc/release/${MC_ARCH}/mc" -o /tmp/mc
+chmod +x /tmp/mc
+install -m 0755 /tmp/mc /usr/local/bin/mc
+
+mc alias set local http://100.118.156.1:9000 convertduck 请替换成MinIO密码
+mc mb --ignore-existing local/convertduck
+mc ls local
+```
+
+如果日志是连接失败，检查每台 API 机器的 `.env`：
+
+```bash
+grep -E 'S3_ENDPOINT|S3_ACCESS_KEY|S3_BUCKET|S3_PUBLIC_URL' /opt/convertduck/server/.env
+curl -sS -o /dev/null -w 'minio HTTP %{http_code}\n' http://100.118.156.1:9000/minio/health/live
+```
+
+修复后重启 API：
+
+```bash
+pm2 restart convertduck-api
+```
 
 ### 文档转换失败
 

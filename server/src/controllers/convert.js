@@ -226,6 +226,31 @@ function validateConversion(value, file) {
   };
 }
 
+function handleStorageError(error, res, next) {
+  const code = error.name || error.Code || error.code;
+  const statusCode = error.$metadata && error.$metadata.httpStatusCode;
+
+  if (code === 'NoSuchBucket' || statusCode === 404) {
+    return res.status(503).json({
+      message: `文件存储未初始化，请先创建 MinIO bucket: ${config.s3.bucket}`
+    });
+  }
+
+  if (code === 'InvalidAccessKeyId' || code === 'SignatureDoesNotMatch' || statusCode === 403) {
+    return res.status(503).json({
+      message: '文件存储凭据配置错误，请检查 S3_ACCESS_KEY 和 S3_SECRET_KEY'
+    });
+  }
+
+  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'ETIMEDOUT' || code === 'TimeoutError') {
+    return res.status(503).json({
+      message: '文件存储服务暂不可用，请检查 S3_ENDPOINT 和 MinIO 状态'
+    });
+  }
+
+  return next(error);
+}
+
 async function upload(req, res, next) {
   try {
     if (!req.file) {
@@ -406,7 +431,7 @@ async function getUploadUrl(req, res, next) {
       expiresIn: PRESIGNED_UPLOAD_EXPIRES_SECONDS
     });
   } catch (error) {
-    return next(error);
+    return handleStorageError(error, res, next);
   }
 }
 
@@ -439,7 +464,7 @@ async function multipartInit(req, res, next) {
       expiresIn: PRESIGNED_UPLOAD_EXPIRES_SECONDS
     });
   } catch (error) {
-    return next(error);
+    return handleStorageError(error, res, next);
   }
 }
 
@@ -469,7 +494,7 @@ async function multipartPartUrl(req, res, next) {
       expiresIn: PRESIGNED_UPLOAD_EXPIRES_SECONDS
     });
   } catch (error) {
-    return next(error);
+    return handleStorageError(error, res, next);
   }
 }
 
@@ -487,7 +512,7 @@ async function multipartComplete(req, res, next) {
     await storage.completeMultipartUpload(value.s3Key, value.uploadId, value.parts);
     return res.json({ s3Key: value.s3Key });
   } catch (error) {
-    return next(error);
+    return handleStorageError(error, res, next);
   }
 }
 
