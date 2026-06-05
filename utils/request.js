@@ -25,8 +25,11 @@ function request(options) {
       success(res) {
         const statusCode = res.statusCode || 0;
         if (statusCode === 401) {
-          wx.removeStorageSync("token");
-          wx.showToast({ title: "登录已过期", icon: "none" });
+          const currentToken = wx.getStorageSync("token");
+          if (token && token === currentToken) {
+            wx.removeStorageSync("token");
+            wx.showToast({ title: "登录已过期", icon: "none" });
+          }
           reject(new Error("UNAUTHORIZED"));
           return;
         }
