@@ -2,18 +2,31 @@
 const auth = require("./utils/auth");
 
 App({
+  loginPromise: null,
+
   onLaunch() {
     this.ensureLogin();
   },
 
-  // 静默登录：如果本地没有 token 则自动通过 wx.login 获取
+  // 静默登录：如果本地没有 token 则自动通过 wx.login 获取。
+  // 返回 Promise，调用方可等待登录完成。
   ensureLogin() {
     const token = auth.getToken();
-    if (token) return; // 已有 token，不重复登录
+    if (token) return Promise.resolve(token);
 
-    auth.login().catch(() => {
-      // 静默登录失败不阻塞用户，后续 API 调用会收到 401 并引导用户手动登录
-    });
+    // 防止并发调用
+    if (!this.loginPromise) {
+      this.loginPromise = auth.login()
+        .then((data) => {
+          this.loginPromise = null;
+          return data;
+        })
+        .catch((err) => {
+          this.loginPromise = null;
+          throw err;
+        });
+    }
+    return this.loginPromise;
   }
 });
 

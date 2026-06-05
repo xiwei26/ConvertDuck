@@ -1,11 +1,20 @@
 const { request } = require("./request");
 
+let loginPromise = null;
+
 // 微信登录：wx.login 换 code，再交给后端签发业务 token。
+// 已登录时直接返回，避免重复调用 wx.login。
 function login() {
-  return new Promise((resolve, reject) => {
+  const existingToken = getToken();
+  if (existingToken) return Promise.resolve({ token: existingToken });
+
+  if (loginPromise) return loginPromise;
+
+  loginPromise = new Promise((resolve, reject) => {
     wx.login({
       success(loginRes) {
         if (!loginRes.code) {
+          loginPromise = null;
           reject(new Error("微信登录失败"));
           return;
         }
@@ -20,13 +29,22 @@ function login() {
             if (token) {
               wx.setStorageSync("token", token);
             }
+            loginPromise = null;
             resolve(data);
           })
-          .catch(reject);
+          .catch((err) => {
+            loginPromise = null;
+            reject(err);
+          });
       },
-      fail: reject
+      fail(err) {
+        loginPromise = null;
+        reject(err);
+      }
     });
   });
+
+  return loginPromise;
 }
 
 function getToken() {

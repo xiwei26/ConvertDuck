@@ -17,17 +17,29 @@ Page({
 
   onShow() {
     const userInfo = wx.getStorageSync("userInfo") || this.data.userInfo;
-    this.setData({
-      token: auth.getToken(),
-      userInfo
-    });
-    this.fetchStats();
+    const token = auth.getToken();
+    this.setData({ token, userInfo });
+
+    if (token) {
+      this.fetchStats();
+    } else {
+      // 等待 app.js 静默登录完成后刷新状态
+      const app = getApp();
+      if (app.ensureLogin) {
+        app.ensureLogin().then(() => {
+          this.setData({ token: auth.getToken() });
+          this.fetchStats();
+        }).catch(() => {});
+      }
+    }
   },
 
   handleLogin() {
+    const app = getApp();
     this.setData({ loggingIn: true });
-    auth
-      .login()
+
+    // 通过 app.ensureLogin 统一管理登录，避免重复调用
+    (app.ensureLogin ? app.ensureLogin() : auth.login())
       .then(() => {
         this.setData({ token: auth.getToken() });
         wx.showToast({ title: "登录成功", icon: "success" });
