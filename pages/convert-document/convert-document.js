@@ -135,14 +135,16 @@ Page({
     const token = wx.getStorageSync("token");
 
     return new Promise((resolve, reject) => {
+      const header = {};
+      if (token) {
+        header.Authorization = `Bearer ${token}`;
+      }
       wx.uploadFile({
         url: `${BASE_URL}/api/convert/check-image`,
         filePath: this.data.filePath,
         name: "file",
         timeout: 60000,
-        header: {
-          Authorization: token ? `Bearer ${token}` : ""
-        },
+        header,
         success: (res) => {
           let data = {};
           try {

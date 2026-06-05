@@ -5,9 +5,11 @@ const STORAGE_URL = "https://files.xiwei1993.xyz";
 function request(options) {
   const token = wx.getStorageSync("token");
   const header = {
-    "content-type": "application/json",
-    Authorization: token ? `Bearer ${token}` : ""
+    "content-type": "application/json"
   };
+  if (token) {
+    header.Authorization = `Bearer ${token}`;
+  }
 
   const extraHeader = options.header || {};
   Object.keys(extraHeader).forEach((key) => {
