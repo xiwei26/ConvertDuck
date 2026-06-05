@@ -43,6 +43,41 @@ function readFile(fs, filePath, position, length) {
   });
 }
 
+function responseBodyText(data) {
+  if (!data) return "";
+  if (typeof data === "string") return data;
+  if (data instanceof ArrayBuffer) {
+    const bytes = new Uint8Array(data);
+    let text = "";
+    for (let index = 0; index < bytes.length; index++) {
+      text += String.fromCharCode(bytes[index]);
+    }
+    return text;
+  }
+  if (typeof data === "object") {
+    try {
+      return JSON.stringify(data);
+    } catch (error) {
+      return "";
+    }
+  }
+  return String(data);
+}
+
+function xmlValue(text, tagName) {
+  const match = String(text || "").match(new RegExp(`<${tagName}>([^<]*)</${tagName}>`, "i"));
+  return match ? match[1] : "";
+}
+
+function extractUploadErrorMessage(res) {
+  const statusCode = res && res.statusCode ? res.statusCode : "未知";
+  const bodyText = responseBodyText(res && res.data);
+  const code = xmlValue(bodyText, "Code");
+  const message = xmlValue(bodyText, "Message");
+  const detail = [code, message].filter(Boolean).join("：");
+  return detail ? `上传失败：${statusCode} ${detail}` : `上传失败：${statusCode}`;
+}
+
 function putObject(url, data, headers) {
   return new Promise((resolve, reject) => {
     wx.request({
@@ -50,13 +85,15 @@ function putObject(url, data, headers) {
       method: "PUT",
       data,
       timeout: UPLOAD_TIMEOUT_MS,
+      dataType: "text",
+      responseType: "text",
       header: headers || {},
       success(res) {
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res);
           return;
         }
-        reject(new Error(`上传失败：${res.statusCode}`));
+        reject(new Error(extractUploadErrorMessage(res)));
       },
       fail: reject
     });

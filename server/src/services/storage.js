@@ -75,8 +75,8 @@ async function downloadToFile(key, localPath) {
   return localPath;
 }
 
-async function getPresignedUploadUrl(key, expiresIn = 900, contentType) {
-  const command = new PutObjectCommand(objectParams(key, contentType ? { ContentType: contentType } : {}));
+async function getPresignedUploadUrl(key, expiresIn = 900) {
+  const command = new PutObjectCommand(objectParams(key));
   return getSignedUrl(publicClient, command, { expiresIn });
 }
 
