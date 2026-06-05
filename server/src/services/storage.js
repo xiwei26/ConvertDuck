@@ -29,7 +29,9 @@ function createClient(endpoint) {
     region: config.s3.region,
     endpoint: trimTrailingSlash(endpoint),
     forcePathStyle: true,
-    credentials
+    credentials,
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED'
   });
 }
 
