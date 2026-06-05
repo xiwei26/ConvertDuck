@@ -17,17 +17,26 @@ Page({
 
   onShow() {
     const userInfo = wx.getStorageSync("userInfo") || this.data.userInfo;
-    this.setData({
-      token: auth.getToken(),
-      userInfo
-    });
-    this.fetchStats();
+    const token = auth.getToken();
+    this.setData({ token, userInfo });
+
+    // 始终通过 app.ensureLogin 确认登录态后再拉取数据，
+    // 避免用可能已过期的 token 直接请求导致"登录已过期"误报。
+    const app = getApp();
+    if (app.ensureLogin) {
+      app.ensureLogin().then(() => {
+        this.setData({ token: auth.getToken() });
+        this.fetchStats();
+      }).catch(() => {});
+    }
   },
 
   handleLogin() {
+    const app = getApp();
     this.setData({ loggingIn: true });
-    auth
-      .login()
+
+    // 通过 app.ensureLogin 统一管理登录，避免重复调用
+    (app.ensureLogin ? app.ensureLogin({ force: true }) : auth.login({ force: true }))
       .then(() => {
         this.setData({ token: auth.getToken() });
         wx.showToast({ title: "登录成功", icon: "success" });
@@ -111,7 +120,8 @@ Page({
     if (!auth.getToken()) {
       return;
     }
-    request({ url: "/api/user/profile" })
+    // silent: true 避免后台拉取失败时弹出"登录已过期"干扰用户
+    request({ url: "/api/user/profile", silent: true })
       .then((data) => {
         const stats = data.data || data;
         this.setData({

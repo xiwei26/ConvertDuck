@@ -36,6 +36,11 @@ const router = express.Router();
 
 router.get('/audit-media/:filename', convertController.auditMedia);
 router.post('/check-image', auth, upload.single('file'), convertController.checkImage);
+router.post('/upload-url', auth, express.json(), convertController.getUploadUrl);
+router.post('/create-job', auth, express.json(), convertController.createJob);
+router.post('/multipart-init', auth, express.json(), convertController.multipartInit);
+router.post('/multipart-part-url', auth, express.json(), convertController.multipartPartUrl);
+router.post('/multipart-complete', auth, express.json(), convertController.multipartComplete);
 router.post('/upload', auth, upload.single('file'), convertController.upload);
 router.post('/upload-chunk', auth, chunkUpload.single('file'), convertController.uploadChunk);
 router.post('/upload-merge', auth, express.json(), convertController.uploadMerge);
