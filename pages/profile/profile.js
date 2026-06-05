@@ -20,17 +20,14 @@ Page({
     const token = auth.getToken();
     this.setData({ token, userInfo });
 
-    if (token) {
-      this.fetchStats();
-    } else {
-      // 等待 app.js 静默登录完成后刷新状态
-      const app = getApp();
-      if (app.ensureLogin) {
-        app.ensureLogin().then(() => {
-          this.setData({ token: auth.getToken() });
-          this.fetchStats();
-        }).catch(() => {});
-      }
+    // 始终通过 app.ensureLogin 确认登录态后再拉取数据，
+    // 避免用可能已过期的 token 直接请求导致"登录已过期"误报。
+    const app = getApp();
+    if (app.ensureLogin) {
+      app.ensureLogin().then(() => {
+        this.setData({ token: auth.getToken() });
+        this.fetchStats();
+      }).catch(() => {});
     }
   },
 
@@ -123,7 +120,8 @@ Page({
     if (!auth.getToken()) {
       return;
     }
-    request({ url: "/api/user/profile" })
+    // silent: true 避免后台拉取失败时弹出"登录已过期"干扰用户
+    request({ url: "/api/user/profile", silent: true })
       .then((data) => {
         const stats = data.data || data;
         this.setData({

@@ -14,6 +14,8 @@ module.exports = function auth(req, res, next) {
     req.user = jwt.verify(token, config.jwtSecret);
     return next();
   } catch (error) {
+    // 打印 jwt 验证的具体错误，方便排查密钥不一致等问题
+    console.error('[auth] JWT 验证失败:', error.message);
     return res.status(401).json({ message: '登录已过期' });
   }
 };

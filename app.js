@@ -5,7 +5,7 @@ App({
   loginPromise: null,
 
   onLaunch() {
-    this.ensureLogin();
+    // 不再自动静默登录，各页面按需调用 ensureLogin()
   },
 
   // 静默登录：如果本地没有 token 则自动通过 wx.login 获取。
