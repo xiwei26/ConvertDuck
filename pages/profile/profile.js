@@ -39,7 +39,7 @@ Page({
     this.setData({ loggingIn: true });
 
     // 通过 app.ensureLogin 统一管理登录，避免重复调用
-    (app.ensureLogin ? app.ensureLogin() : auth.login())
+    (app.ensureLogin ? app.ensureLogin({ force: true }) : auth.login({ force: true }))
       .then(() => {
         this.setData({ token: auth.getToken() });
         wx.showToast({ title: "登录成功", icon: "success" });
