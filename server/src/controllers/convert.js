@@ -123,10 +123,10 @@ function removeLocalFile(file) {
   }
 }
 
-async function storeAuditTrace(traceId, userId, s3Key) {
+async function storeAuditTrace(traceId, userId, s3Key, auditFilename) {
   await redis.set(
     `${AUDIT_TRACE_PREFIX}${traceId}`,
-    JSON.stringify({ userId, s3Key }),
+    JSON.stringify({ userId, s3Key, auditFilename }),
     'EX',
     AUDIT_TRACE_TTL
   );
@@ -145,6 +145,18 @@ function getSourceFormat(file) {
 function getAuditMediaUrl(file) {
   const token = createAuditMediaToken(file.filename, config.jwtSecret);
   return `${config.publicBaseUrl}/api/convert/audit-media/${encodeURIComponent(file.filename)}?token=${token}`;
+}
+
+function auditFileName(file) {
+  const filename = path.basename(file && file.filename ? file.filename : '');
+  return filename && filename === file.filename ? filename : null;
+}
+
+function removeAuditLocalFile(trace) {
+  if (!trace || !trace.auditFilename) return;
+  const filename = path.basename(trace.auditFilename);
+  if (!filename || filename !== trace.auditFilename) return;
+  fs.unlink(path.join(config.uploadDir, filename), () => {});
 }
 
 function normalizeExt(fileName, sourceFormat) {
@@ -567,12 +579,12 @@ async function createJob(req, res, next) {
   }
 }
 
-async function ensureS3File(req, file, value, metadata) {
+async function ensureS3File(req, file, value, metadata, plannedS3Key) {
   if (file.s3Key) {
     return file.s3Key;
   }
 
-  const s3Key = buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
+  const s3Key = plannedS3Key || buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
   await storage.uploadLocalFile(s3Key, file.path, metadata.mimetype);
   return s3Key;
 }
@@ -593,8 +605,9 @@ async function createConvertJob(req, res, file, validatedBody) {
     }
 
     const metadata = validateConversion(body, file);
+    const plannedS3Key = file.s3Key || buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
 
-    // 视频：先做内容审核，审核通过后再上传到 MinIO
+    // 视频：先提交内容审核，提交成功后再上传到 MinIO；本地审核文件等微信回调后清理。
     let securityAudit = null;
     if (body.type === 'video' && !file.s3Key) {
       const mediaUrl = getAuditMediaUrl(file);
@@ -610,14 +623,15 @@ async function createConvertJob(req, res, file, validatedBody) {
         await storeAuditTrace(
           securityAudit.trace_id,
           req.user.id,
-          buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat)
+          plannedS3Key,
+          auditFileName(file)
         );
       }
     }
 
-    // 审核通过（WeChat 接受提交）后才上传到 MinIO
+    // WeChat 接受提交后先继续转换流程，最终审核结果通过异步回调处理。
     console.log('开始上传到 MinIO...');
-    const s3Key = await ensureS3File(req, file, body, metadata);
+    const s3Key = await ensureS3File(req, file, body, metadata, plannedS3Key);
     console.log('MinIO 上传完成 s3Key=', s3Key);
 
     const queue = getQueueForType(body.type);
@@ -647,7 +661,10 @@ async function createConvertJob(req, res, file, validatedBody) {
       securityAudit
     });
 
-    removeLocalFile(file);
+    const shouldRemoveUploadedFile = !(body.type === 'video' && securityAudit && securityAudit.trace_id && file.filename);
+    if (shouldRemoveUploadedFile) {
+      removeLocalFile(file);
+    }
     return res.status(202).json({
       taskId: buildTaskId(body.type, job.id),
       status: 'queued'
@@ -797,6 +814,7 @@ async function auditCallback(req, res, next) {
     }
 
     // 清理 Redis 记录
+    removeAuditLocalFile(trace);
     await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
 
     return res.send('success');
