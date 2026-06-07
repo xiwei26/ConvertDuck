@@ -53,4 +53,18 @@ Page({
     wx.navigateTo({ url: item.path });
   },
 
+  onShareAppMessage() {
+    return {
+      title: "万能格式转换鸭 - 图片、文档、视频一键转换",
+      path: "/pages/index/index"
+    };
+  },
+
+  onShareTimeline() {
+    return {
+      title: "万能格式转换鸭 - 图片转换、单位换算，一点就转。",
+      query: ""
+    };
+  }
+
 });
