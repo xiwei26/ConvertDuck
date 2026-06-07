@@ -598,11 +598,13 @@ async function createConvertJob(req, res, file, validatedBody) {
     let securityAudit = null;
     if (body.type === 'video' && !file.s3Key) {
       const mediaUrl = getAuditMediaUrl(file);
+      console.log('提交微信安全审核 mediaUrl=', mediaUrl);
       securityAudit = await wechat.submitMediaContentCheck({
         mediaUrl,
         mediaType: config.wx.videoMediaType,
         openid: req.user.openid
       });
+      console.log('微信安全审核提交结果', securityAudit);
       // 存储 trace_id 以便后续回调匹配任务
       if (securityAudit && securityAudit.trace_id) {
         await storeAuditTrace(
@@ -614,7 +616,9 @@ async function createConvertJob(req, res, file, validatedBody) {
     }
 
     // 审核通过（WeChat 接受提交）后才上传到 MinIO
+    console.log('开始上传到 MinIO...');
     const s3Key = await ensureS3File(req, file, body, metadata);
+    console.log('MinIO 上传完成 s3Key=', s3Key);
 
     const queue = getQueueForType(body.type);
     if (!queue) {
@@ -650,6 +654,7 @@ async function createConvertJob(req, res, file, validatedBody) {
     });
   } catch (error) {
     removeLocalFile(file);
+    console.error('createConvertJob 失败:', error.message, error.stack);
     return error.status ? res.status(error.status).json({ message: error.message }) : Promise.reject(error);
   }
 }
@@ -742,7 +747,9 @@ async function auditCallback(req, res, next) {
       }
     }
 
-    // 2. 简单解析 XML 提取 trace_id 和审核结果
+    // 2. 解析 XML 提取 trace_id 和审核结果
+    console.log('微信回调 XML body:', xmlBody);
+
     function xmlValue(xml, tag) {
       const regex = new RegExp(`<${tag}><!\\[CDATA\\[([^\\]]*)\\]\\]></${tag}>|<${tag}>([^<]*)</${tag}>`, 'i');
       const match = xml.match(regex);
@@ -750,15 +757,19 @@ async function auditCallback(req, res, next) {
       return null;
     }
 
-    // 提取 result/suggest
-    const resultSection = xmlBody.match(/<result>([\s\S]*?)<\/result>/i);
-    let suggest = null;
-    if (resultSection) {
-      suggest = xmlValue(resultSection[1], 'suggest') || xmlValue(resultSection[1], 'suggest');
-    }
-
-    // 尝试从整个 XML 提取 trace_id
+    // 从整个 XML 提取 trace_id
     const traceId = xmlValue(xmlBody, 'trace_id');
+
+    // 提取 suggest：可能在 <result><suggest> 或单独 <suggest>
+    let suggest = null;
+    const resultSection = xmlBody.match(/<result>([\s\S]*?)<\/result>/i);
+    if (resultSection) {
+      suggest = xmlValue(resultSection[1], 'suggest');
+    }
+    // 回退：从整个 XML 中找 suggest
+    if (!suggest) {
+      suggest = xmlValue(xmlBody, 'suggest');
+    }
 
     console.log(`微信媒体审核回调 traceId=${traceId} suggest=${suggest} openid=${openid}`);
 
