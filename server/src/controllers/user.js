@@ -22,6 +22,32 @@ async function profile(req, res, next) {
   }
 }
 
+// 更新当前登录用户的昵称和头像。
+async function update(req, res, next) {
+  try {
+    const { nickname, avatarUrl } = req.body;
+    const updates = {};
+    if (nickname !== undefined) updates.nickname = nickname;
+    if (avatarUrl !== undefined) updates.avatar_url = avatarUrl;
+    updates.updated_at = knex.fn.now();
+
+    await knex('users').where({ id: req.user.id }).update(updates);
+    const user = await knex('users').where({ id: req.user.id }).first();
+
+    return res.json({
+      id: user.id,
+      openid: user.openid,
+      nickname: user.nickname,
+      avatarUrl: user.avatar_url,
+      totalConversions: user.total_conversions,
+      createdAt: user.created_at,
+      updatedAt: user.updated_at
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 // 返回最近 10 条转换记录。
 async function history(req, res, next) {
   try {
@@ -48,5 +74,6 @@ async function history(req, res, next) {
 
 module.exports = {
   profile,
+  update,
   history
 };
