@@ -37,17 +37,6 @@
       </view>
     </view>
 
-    <view class="duck-section">
-      <view class="section-title">快捷入口</view>
-      <view class="quick-row">
-        <block wx:for="{{quickEntrances}}" wx:key="title">
-          <view class="quick-item" data-path="{{item.path}}" bindtap="onQuickTap">
-            <text class="quick-icon">{{item.icon}}</text>
-            <text>{{item.title}}</text>
-          </view>
-        </block>
-      </view>
-    </view>
 
     <view class="duck-section bottom-space">
       <view class="ad-placeholder">广告位</view>
