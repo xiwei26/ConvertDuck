@@ -48,8 +48,12 @@ assert.ok(
   "video audit uploads should not remove the local file before callback"
 );
 assert.ok(
-  convertController.includes("removeAuditLocalFile(trace)"),
-  "media check callback should remove the retained local audit file"
+  !convertController.includes("removeAuditLocalFile(trace)"),
+  "media check callback should not remove the retained local audit file immediately"
+);
+assert.ok(
+  !convertController.includes("function removeAuditLocalFile"),
+  "audit files should be removed by temp-file cleanup, not callback"
 );
 
 console.log("wechat content security helpers ok");

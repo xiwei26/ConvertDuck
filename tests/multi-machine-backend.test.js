@@ -52,12 +52,14 @@ assert.ok(worker.includes("storage.downloadToFile"), "worker should download inp
 assert.ok(worker.includes("storage.uploadLocalFile"), "worker should upload outputs to S3");
 assert.ok(queueService.includes("timeout: 180000"), "worker queue timeout should include S3 transfer time");
 
-assert.ok(!app.includes("node-cron"), "API app should not schedule local temp-file cron cleanup");
+assert.ok(!app.includes("node-cron"), "API app should not use node-cron for local temp-file cleanup");
+assert.ok(app.includes("cleanupTempFiles"), "API app should schedule retained audit media cleanup");
 
 assert.ok(requestUtil.includes("STORAGE_URL"), "request utility should expose the storage domain");
 assert.ok(storageUploadUtil.includes("/api/convert/upload-url"), "upload utility should request presigned upload URLs");
 assert.ok(storageUploadUtil.includes("/api/convert/create-job"), "upload utility should create jobs after storage upload");
-assert.ok(videoPage.includes("uploadAndCreateConvertJob"), "video page should use storage upload flow");
+assert.ok(videoPage.includes("/api/convert/upload"), "video page should use API upload so the server can audit media before MinIO");
+assert.ok(videoPage.includes("Authorization"), "video API upload should include the auth token");
 assert.ok(documentPage.includes("uploadAndCreateConvertJob"), "document page should use storage upload flow");
 assert.ok(resultPage.includes("redirect=0"), "result page should request a fresh storage download URL");
 

@@ -152,13 +152,6 @@ function auditFileName(file) {
   return filename && filename === file.filename ? filename : null;
 }
 
-function removeAuditLocalFile(trace) {
-  if (!trace || !trace.auditFilename) return;
-  const filename = path.basename(trace.auditFilename);
-  if (!filename || filename !== trace.auditFilename) return;
-  fs.unlink(path.join(config.uploadDir, filename), () => {});
-}
-
 function normalizeExt(fileName, sourceFormat) {
   const fromName = path.extname(fileName || '').toLowerCase();
   if (fromName) return fromName;
@@ -813,8 +806,7 @@ async function auditCallback(req, res, next) {
       }
     }
 
-    // 清理 Redis 记录
-    removeAuditLocalFile(trace);
+    // 清理 Redis 记录；本地审核文件由 1 天保留期的临时文件清理任务删除。
     await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
 
     return res.send('success');
