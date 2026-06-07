@@ -30,7 +30,7 @@ Page({
         desc: "MP4 / MOV / WEBM",
         icon: "🎬",
         path: "/pages/convert-video/convert-video",
-        enabled: false
+        enabled: true
       }
     ]
   },

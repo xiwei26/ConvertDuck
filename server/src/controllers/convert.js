@@ -111,10 +111,31 @@ const multipartCompleteSchema = Joi.object({
   })).min(1).required()
 });
 
+const Redis = require('ioredis');
+const redis = new Redis(config.redisUrl);
+
+const AUDIT_TRACE_PREFIX = 'convertduck:audit:trace:';
+const AUDIT_TRACE_TTL = 3600; // 1 小时过期
+
 function removeLocalFile(file) {
   if (file && file.path) {
     fs.unlink(file.path, () => {});
   }
+}
+
+async function storeAuditTrace(traceId, userId, s3Key) {
+  await redis.set(
+    `${AUDIT_TRACE_PREFIX}${traceId}`,
+    JSON.stringify({ userId, s3Key }),
+    'EX',
+    AUDIT_TRACE_TTL
+  );
+}
+
+async function getAuditTrace(traceId) {
+  const raw = await redis.get(`${AUDIT_TRACE_PREFIX}${traceId}`);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
 function getSourceFormat(file) {
@@ -255,6 +276,14 @@ async function upload(req, res, next) {
   try {
     if (!req.file) {
       return res.status(400).json({ message: '请上传文件' });
+    }
+    // wx.uploadFile 的 formData 字段均为字符串，需转为数值
+    if (req.body) {
+      ['startTime', 'duration', 'width', 'fps'].forEach((field) => {
+        if (typeof req.body[field] === 'string') {
+          req.body[field] = Number(req.body[field]);
+        }
+      });
     }
     return await createConvertJob(req, res, req.file);
   } catch (error) {
@@ -564,22 +593,28 @@ async function createConvertJob(req, res, file, validatedBody) {
     }
 
     const metadata = validateConversion(body, file);
-    const s3Key = await ensureS3File(req, file, body, metadata);
 
+    // 视频：先做内容审核，审核通过后再上传到 MinIO
     let securityAudit = null;
-    if (body.type === 'video') {
-      const mediaUrl = await storage.getPresignedDownloadUrl(
-        s3Key,
-        PRESIGNED_AUDIT_EXPIRES_SECONDS,
-        metadata.originalName
-      );
-
+    if (body.type === 'video' && !file.s3Key) {
+      const mediaUrl = getAuditMediaUrl(file);
       securityAudit = await wechat.submitMediaContentCheck({
         mediaUrl,
         mediaType: config.wx.videoMediaType,
         openid: req.user.openid
       });
+      // 存储 trace_id 以便后续回调匹配任务
+      if (securityAudit && securityAudit.trace_id) {
+        await storeAuditTrace(
+          securityAudit.trace_id,
+          req.user.id,
+          buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat)
+        );
+      }
     }
+
+    // 审核通过（WeChat 接受提交）后才上传到 MinIO
+    const s3Key = await ensureS3File(req, file, body, metadata);
 
     const queue = getQueueForType(body.type);
     if (!queue) {
@@ -686,9 +721,50 @@ async function download(req, res, next) {
   }
 }
 
+async function auditCallback(req, res, next) {
+  try {
+    // 微信异步审核结果回调
+    // 文档: https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/sec-center/sec-check/mediaCheckAsync.html
+    const body = req.body;
+    const traceId = body.trace_id;
+
+    if (!traceId) {
+      return res.status(400).json({ message: '缺少 trace_id' });
+    }
+
+    // 查找关联的上传记录
+    const trace = await getAuditTrace(traceId);
+    if (!trace) {
+      // trace 可能已过期，仍然返回 success 让微信不再重试
+      return res.json({ errcode: 0, errmsg: 'ok' });
+    }
+
+    const isRisky = body.result && (body.result.suggest === 'risky' || body.result.suggest === 'review');
+
+    if (isRisky) {
+      console.warn(`视频内容审核不通过 traceId=${traceId} userId=${trace.userId} s3Key=${trace.s3Key}`);
+      // 从 MinIO 删除违规文件
+      try {
+        await storage.deleteFile(trace.s3Key);
+      } catch (err) {
+        console.error(`删除审核不通过文件失败: ${err.message}`);
+      }
+    }
+
+    // 清理 Redis 记录
+    await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
+
+    // 始终返回成功，避免微信重复推送
+    return res.json({ errcode: 0, errmsg: 'ok' });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
   checkImage,
   auditMedia,
+  auditCallback,
   upload,
   uploadChunk,
   uploadMerge,
