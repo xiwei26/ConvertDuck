@@ -29,6 +29,15 @@ async function login(req, res, next) {
         avatar_url: value.avatarUrl || ''
       });
       user = await knex('users').where({ id }).first();
+    } else {
+      const profileUpdates = {};
+      if (value.nickname) profileUpdates.nickname = value.nickname;
+      if (value.avatarUrl) profileUpdates.avatar_url = value.avatarUrl;
+      if (Object.keys(profileUpdates).length > 0) {
+        profileUpdates.updated_at = knex.fn.now();
+        await knex('users').where({ id: user.id }).update(profileUpdates);
+        user = await knex('users').where({ id: user.id }).first();
+      }
     }
 
     const token = jwt.sign(

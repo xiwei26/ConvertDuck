@@ -6,6 +6,7 @@ const router = express.Router();
 
 // 用户相关接口均需要登录。
 router.get('/profile', auth, userController.profile);
+router.put('/profile', auth, userController.update);
 router.get('/history', auth, userController.history);
 
 module.exports = router;
