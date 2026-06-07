@@ -12,6 +12,9 @@ const ratesRoutes = require('./routes/rates');
 
 const app = express();
 
+// 信任 Nginx/Caddy 反向代理的 X-Forwarded-* 头
+app.set('trust proxy', 1);
+
 fs.mkdirSync(config.uploadDir, { recursive: true });
 fs.mkdirSync(config.outputDir, { recursive: true });
 

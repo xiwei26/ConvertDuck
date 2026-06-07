@@ -723,27 +723,61 @@ async function download(req, res, next) {
 
 async function auditCallback(req, res, next) {
   try {
-    // 微信异步审核结果回调
-    // 文档: https://developers.weixin.qq.com/miniprogram/dev/OpenApiDoc/sec-center/sec-check/mediaCheckAsync.html
-    const body = req.body;
-    const traceId = body.trace_id;
+    const { signature, timestamp, nonce, openid } = req.query;
+    const xmlBody = req.body || '';
+
+    // 1. 验证微信签名
+    if (!signature || !timestamp || !nonce) {
+      return res.status(403).send('Forbidden');
+    }
+
+    const callbackToken = config.wx.callbackToken;
+    if (callbackToken) {
+      const crypto = require('crypto');
+      const sorted = [callbackToken, timestamp, nonce].sort().join('');
+      const expected = crypto.createHash('sha1').update(sorted).digest('hex');
+      if (signature !== expected) {
+        console.warn('微信回调签名验证失败');
+        return res.status(403).send('Forbidden');
+      }
+    }
+
+    // 2. 简单解析 XML 提取 trace_id 和审核结果
+    function xmlValue(xml, tag) {
+      const regex = new RegExp(`<${tag}><!\\[CDATA\\[([^\\]]*)\\]\\]></${tag}>|<${tag}>([^<]*)</${tag}>`, 'i');
+      const match = xml.match(regex);
+      if (match) return match[1] !== undefined ? match[1] : match[2];
+      return null;
+    }
+
+    // 提取 result/suggest
+    const resultSection = xmlBody.match(/<result>([\s\S]*?)<\/result>/i);
+    let suggest = null;
+    if (resultSection) {
+      suggest = xmlValue(resultSection[1], 'suggest') || xmlValue(resultSection[1], 'suggest');
+    }
+
+    // 尝试从整个 XML 提取 trace_id
+    const traceId = xmlValue(xmlBody, 'trace_id');
+
+    console.log(`微信媒体审核回调 traceId=${traceId} suggest=${suggest} openid=${openid}`);
 
     if (!traceId) {
-      return res.status(400).json({ message: '缺少 trace_id' });
+      // 可能只是 URL 验证请求（GET），这里返回空响应即可
+      // POST 但没有 trace_id，可能是其他类型的事件通知，直接返回成功
+      return res.send('success');
     }
 
-    // 查找关联的上传记录
+    // 3. 查找关联的上传记录
     const trace = await getAuditTrace(traceId);
     if (!trace) {
-      // trace 可能已过期，仍然返回 success 让微信不再重试
-      return res.json({ errcode: 0, errmsg: 'ok' });
+      return res.send('success');
     }
 
-    const isRisky = body.result && (body.result.suggest === 'risky' || body.result.suggest === 'review');
+    const isRisky = suggest === 'risky' || suggest === 'review';
 
     if (isRisky) {
       console.warn(`视频内容审核不通过 traceId=${traceId} userId=${trace.userId} s3Key=${trace.s3Key}`);
-      // 从 MinIO 删除违规文件
       try {
         await storage.deleteFile(trace.s3Key);
       } catch (err) {
@@ -754,10 +788,11 @@ async function auditCallback(req, res, next) {
     // 清理 Redis 记录
     await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
 
-    // 始终返回成功，避免微信重复推送
-    return res.json({ errcode: 0, errmsg: 'ok' });
+    return res.send('success');
   } catch (error) {
-    return next(error);
+    console.error('审核回调处理失败:', error);
+    // 始终返回 success 避免微信重复推送
+    return res.send('success');
   }
 }
 
