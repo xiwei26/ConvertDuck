@@ -21,11 +21,11 @@
         <view class="setting-row">
           <view>
             <view class="row-label">裁剪时长</view>
-            <view class="row-desc">最长 10 秒</view>
+            <view class="row-desc">最长 {{maxDuration}} 秒</view>
           </view>
           <view class="row-value">{{duration}} 秒</view>
         </view>
-        <slider min="1" max="10" step="1" value="{{duration}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onDurationChange" />
+        <slider min="1" max="{{maxDuration}}" step="1" value="{{duration}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onDurationChange" />
 
         <view class="setting-row">
           <view class="row-label">输出规格</view>

@@ -7,6 +7,7 @@ Page({
     videoPath: "",
     videoSize: 0,
     duration: 10,
+    maxDuration: 10,
     uploading: false,
     progress: 0,
     progressText: "",
@@ -27,17 +28,19 @@ Page({
       maxDuration: 10,
       success: (res) => {
         const file = res.tempFiles[0];
+        const realDuration = Math.min(Math.ceil(file.duration || 10), 10);
         this.setData({
           videoPath: file.tempFilePath,
           videoSize: file.size || 0,
-          duration: Math.min(Math.ceil(file.duration || 10), 10)
+          maxDuration: realDuration,
+          duration: realDuration
         });
       }
     });
   },
 
   onDurationChange(event) {
-    this.setData({ duration: Math.min(event.detail.value, 10) });
+    this.setData({ duration: Math.min(event.detail.value, this.data.maxDuration) });
   },
 
   startUpload() {
