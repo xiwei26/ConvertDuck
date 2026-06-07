@@ -96,11 +96,14 @@ Page({
   },
 
   onChooseAvatar(event) {
-    const userInfo = Object.assign({}, this.data.userInfo, {
-      avatarUrl: event.detail.avatarUrl
-    });
+    const avatarUrl = event.detail.avatarUrl;
+    const userInfo = Object.assign({}, this.data.userInfo, { avatarUrl });
     wx.setStorageSync("userInfo", userInfo);
     this.setData({ userInfo });
+
+    if (auth.getToken()) {
+      request({ url: "/api/user/profile", method: "PUT", data: { avatarUrl } }).catch(() => {});
+    }
   },
 
   onNicknameInput(event) {
@@ -109,11 +112,13 @@ Page({
 
   onNicknameChange(event) {
     const nickName = event.detail.value || "转换鸭用户";
-    const userInfo = Object.assign({}, this.data.userInfo, {
-      nickName
-    });
+    const userInfo = Object.assign({}, this.data.userInfo, { nickName });
     wx.setStorageSync("userInfo", userInfo);
     this.setData({ userInfo });
+
+    if (auth.getToken()) {
+      request({ url: "/api/user/profile", method: "PUT", data: { nickname: nickName } }).catch(() => {});
+    }
   },
 
   fetchStats() {
@@ -124,11 +129,17 @@ Page({
     request({ url: "/api/user/profile", silent: true })
       .then((data) => {
         const stats = data.data || data;
+        const backendUserInfo = {
+          avatarUrl: stats.avatarUrl || "",
+          nickName: stats.nickname || "转换鸭用户"
+        };
         this.setData({
+          userInfo: backendUserInfo,
           stats: {
             totalConversions: stats.totalConversions || stats.total_conversions || 0
           }
         });
+        wx.setStorageSync("userInfo", backendUserInfo);
       })
       .catch(() => {});
   },
