@@ -24,11 +24,19 @@ Page({
         icon: "📄",
         path: "/pages/convert-document/convert-document",
         enabled: true
+      },
+      {
+        title: "视频转GIF",
+        desc: "MP4 / MOV / WEBM",
+        icon: "🎬",
+        path: "/pages/convert-video/convert-video",
+        enabled: true
       }
     ],
     quickEntrances: [
       { title: "图片转换", icon: "🪄", path: "/pages/convert-image/convert-image" },
       { title: "PDF转换", icon: "📄", path: "/pages/convert-document/convert-document" },
+      { title: "视频转GIF", icon: "🎬", path: "/pages/convert-video/convert-video" },
       { title: "单位转换", icon: "🔄", path: "/pages/unit-convert/unit-convert" }
     ]
   },

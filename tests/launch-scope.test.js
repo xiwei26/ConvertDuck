@@ -11,12 +11,15 @@ const subPackageRoots = (appConfig.subPackages || []).map((item) => item.root);
 assert.ok(subPackageRoots.includes("pages/convert-image"));
 assert.ok(subPackageRoots.includes("pages/unit-convert"));
 assert.ok(subPackageRoots.includes("pages/convert-document"));
-assert.ok(!subPackageRoots.includes("pages/convert-video"));
+assert.ok(subPackageRoots.includes("pages/convert-video"));
 
 assert.ok(indexSource.includes("PDF转换"));
 assert.ok(indexSource.includes("/pages/convert-document/convert-document"));
-assert.ok(!indexSource.includes("音频转换"));
-assert.ok(!indexWxml.includes("视频格式转换"));
+assert.ok(indexSource.includes("/pages/convert-video/convert-video"));
+assert.ok(
+  indexSource.indexOf("/pages/convert-video/convert-video") !==
+    indexSource.lastIndexOf("/pages/convert-video/convert-video")
+);
 assert.ok(profileSource.includes("PDF转换"));
 assert.ok(!profileSource.includes("视频"));
 

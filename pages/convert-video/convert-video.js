@@ -121,6 +121,7 @@ Page({
 
           if (task.status === "completed") {
             this.clearPollTimer();
+            this.setData({ uploading: false, progressText: "" });
             const downloadUrl = `${BASE_URL}/api/convert/download/${encodeURIComponent(taskId)}`;
             wx.navigateTo({
               url: `/pages/result/result?type=video&format=gif&url=${encodeURIComponent(downloadUrl)}`

@@ -24,6 +24,12 @@
       ]
     },
     {
+      "root": "pages/convert-video",
+      "pages": [
+        "convert-video"
+      ]
+    },
+    {
       "root": "pages/history",
       "pages": [
         "history"

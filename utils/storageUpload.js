@@ -28,6 +28,18 @@ function fileExt(fileName, fallback) {
   return String(fallback || "").replace(/^\./, "").toLowerCase();
 }
 
+function inferSourceFormat(fileName, sourceFormat) {
+  return fileExt(fileName, sourceFormat);
+}
+
+function withSourceFormat(data, sourceFormat) {
+  const normalized = String(sourceFormat || "").trim().toLowerCase();
+  if (normalized) {
+    data.sourceFormat = normalized;
+  }
+  return data;
+}
+
 function inferMimeType(fileName, type, sourceFormat) {
   const ext = fileExt(fileName, sourceFormat);
   if (MIME_BY_EXT[ext]) return MIME_BY_EXT[ext];
@@ -136,19 +148,19 @@ function runWithAuthRetry(operation) {
 
 async function directUpload(options) {
   const fs = wx.getFileSystemManager();
-  const mimeType = options.mimeType || inferMimeType(options.fileName, options.type, options.sourceFormat);
+  const sourceFormat = inferSourceFormat(options.fileName, options.sourceFormat);
+  const mimeType = options.mimeType || inferMimeType(options.fileName, options.type, sourceFormat);
 
   progress(options.onProgress, 5, "准备上传...");
   const ticket = await runWithAuthRetry(() => request({
     url: "/api/convert/upload-url",
     method: "POST",
-    data: {
+    data: withSourceFormat({
       type: options.type,
       fileName: options.fileName,
       fileSize: options.fileSize,
-      mimeType,
-      sourceFormat: options.sourceFormat || ""
-    }
+      mimeType
+    }, sourceFormat)
   }));
 
   const uploadInfo = ticket.data || ticket;
@@ -167,19 +179,19 @@ async function directUpload(options) {
 
 async function multipartUpload(options) {
   const fs = wx.getFileSystemManager();
-  const mimeType = options.mimeType || inferMimeType(options.fileName, options.type, options.sourceFormat);
+  const sourceFormat = inferSourceFormat(options.fileName, options.sourceFormat);
+  const mimeType = options.mimeType || inferMimeType(options.fileName, options.type, sourceFormat);
 
   progress(options.onProgress, 5, "初始化上传...");
   const initResult = await runWithAuthRetry(() => request({
     url: "/api/convert/multipart-init",
     method: "POST",
-    data: {
+    data: withSourceFormat({
       type: options.type,
       fileName: options.fileName,
       fileSize: options.fileSize,
-      mimeType,
-      sourceFormat: options.sourceFormat || ""
-    }
+      mimeType
+    }, sourceFormat)
   }));
 
   const multipart = initResult.data || initResult;
@@ -241,24 +253,24 @@ async function uploadFileToStorage(options) {
 
 async function uploadAndCreateConvertJob(options) {
   const uploaded = await uploadFileToStorage(options);
+  const sourceFormat = inferSourceFormat(options.fileName, options.sourceFormat);
 
   const job = await runWithAuthRetry(() => request({
     url: "/api/convert/create-job",
     method: "POST",
-    data: {
+    data: withSourceFormat({
       type: options.type,
       s3Key: uploaded.s3Key,
       fileName: options.fileName,
       fileSize: options.fileSize,
       mimeType: uploaded.mimeType,
-      sourceFormat: options.sourceFormat || "",
       targetFormat: options.targetFormat,
       startTime: options.startTime || 0,
       duration: options.duration || 5,
       width: options.width || 480,
       fps: options.fps || 12,
       pageSize: options.pageSize || "default"
-    }
+    }, sourceFormat)
   }));
 
   return job.data || job;

@@ -46,7 +46,7 @@
     </view>
 
     <view class="duck-section action-area">
-      <button class="duck-primary-btn" loading="{{uploading}}" bindtap="startConvert">上传并转换</button>
+      <button class="duck-primary-btn" loading="{{uploading}}" bindtap="startConvert">开始转换</button>
     </view>
   </view>
 </scroll-view>
