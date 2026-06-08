@@ -95,7 +95,16 @@ function documentToPdf(inputPath, options, onProgress) {
       inputPath
     ];
 
-    const proc = spawn('libreoffice', args, { stdio: 'ignore' });
+    const proc = spawn('libreoffice', args, {
+      stdio: 'ignore',
+      env: {
+        ...process.env,
+        // 设置中文 locale，确保 LibreOffice 正确渲染中文字体
+        LANG: 'zh_CN.UTF-8',
+        LC_ALL: 'zh_CN.UTF-8',
+        HOME: process.env.HOME || '/root'
+      }
+    });
 
     let completed = false;
 

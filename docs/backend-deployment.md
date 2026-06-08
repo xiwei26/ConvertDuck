@@ -69,9 +69,16 @@ npm -v
 
 ```bash
 apt install -y ffmpeg libreoffice-writer libreoffice-calc libreoffice-impress poppler-utils
+# 安装中文字体包，确保 PPTX/Word 等文档转 PDF 时中文正常显示
+apt install -y fonts-noto-cjk fonts-wqy-microhei fonts-wqy-zenhei
+# 确保系统 locale 支持中文 UTF-8
+locale-gen zh_CN.UTF-8 2>/dev/null || true
+update-locale LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8 2>/dev/null || true
 ffmpeg -version
 libreoffice --version
 pdftoppm -v
+# 验证中文字体是否可用
+fc-list :lang=zh | head -5
 ```
 
 安装 PM2：
@@ -874,6 +881,37 @@ pm2 logs convertduck-worker
 - 未安装 `libreoffice-writer`、`libreoffice-calc`、`libreoffice-impress`
 - 未安装 `poppler-utils`
 - 文档太大或转换超时
+- 中文字体缺失导致中文显示为方块或乱码
+
+#### 中文显示为方块/乱码
+
+如果 PPTX、Word 等文档转 PDF 后中文变成方块，通常是服务器缺少中文字体。
+
+1. 安装中文字体：
+
+```bash
+apt install -y fonts-noto-cjk fonts-wqy-microhei fonts-wqy-zenhei
+# 刷新字体缓存
+fc-cache -fv
+# 验证中文字体是否已安装
+fc-list :lang=zh | head -5
+```
+
+2. 确认 locale 支持中文：
+
+```bash
+locale -a | grep zh_CN
+locale-gen zh_CN.UTF-8
+update-locale LANG=zh_CN.UTF-8
+```
+
+3. 重启 Worker 使环境变量生效：
+
+```bash
+pm2 restart convertduck-worker
+```
+
+转换引擎已在 `spawn` 时设置 `LANG=zh_CN.UTF-8` 和 `LC_ALL=zh_CN.UTF-8`，确保中文字体正确渲染。
 
 ### 视频转 GIF 失败
 
