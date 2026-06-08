@@ -34,4 +34,26 @@ const token = createAuditMediaToken("video.mp4", "secret");
 assert.strictEqual(verifyAuditMediaToken("video.mp4", token, "secret"), true);
 assert.strictEqual(verifyAuditMediaToken("other.mp4", token, "secret"), false);
 
+const convertController = require("fs").readFileSync("server/src/controllers/convert.js", "utf8");
+assert.ok(
+  convertController.includes("storeAuditTrace(traceId, userId, s3Key, auditFilename)"),
+  "audit trace should remember the local audit file name"
+);
+assert.ok(
+  convertController.includes("JSON.stringify({ userId, s3Key, auditFilename })"),
+  "audit trace should persist the local audit file name in Redis"
+);
+assert.ok(
+  convertController.includes("shouldRemoveUploadedFile"),
+  "video audit uploads should not remove the local file before callback"
+);
+assert.ok(
+  !convertController.includes("removeAuditLocalFile(trace)"),
+  "media check callback should not remove the retained local audit file immediately"
+);
+assert.ok(
+  !convertController.includes("function removeAuditLocalFile"),
+  "audit files should be removed by temp-file cleanup, not callback"
+);
+
 console.log("wechat content security helpers ok");

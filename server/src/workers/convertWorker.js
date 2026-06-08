@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { v4: uuidv4 } = require('uuid');
 const Redis = require('ioredis');
 const config = require('../config');
@@ -9,6 +10,10 @@ const storage = require('../services/storage');
 const { queues, queueNames, defaultJobOptions } = require('../services/convertQueues');
 
 const redis = new Redis(config.redisUrl);
+const workerIdentity = {
+  hostname: os.hostname(),
+  pid: process.pid
+};
 
 fs.mkdirSync(config.uploadDir, { recursive: true });
 fs.mkdirSync(config.outputDir, { recursive: true });
@@ -44,6 +49,24 @@ function outputKeyFor(job, result) {
 
 function outputMime(fileName) {
   return outputMimeByExt[path.extname(fileName || '').toLowerCase()] || 'application/octet-stream';
+}
+
+function workerTaskId(job) {
+  return `${job.data.options.type}:${job.id}`;
+}
+
+function logWorkerJob(message, job, extra = {}) {
+  const payload = {
+    ...workerIdentity,
+    queue: job.queue.name,
+    jobId: job.id,
+    taskId: workerTaskId(job),
+    userId: job.data.userId,
+    sourceFormat: job.data.options.sourceFormat,
+    targetFormat: job.data.options.targetFormat,
+    ...extra
+  };
+  console.log(message, payload);
 }
 
 async function recordHistory(job, status) {
@@ -120,6 +143,7 @@ async function handleConvertJob(job) {
   }
 
   try {
+    logWorkerJob('转换任务开始', job);
     await job.progress(5);
     preparedInput = await prepareInput(job);
 
@@ -129,6 +153,7 @@ async function handleConvertJob(job) {
     await storage.uploadLocalFile(s3Key, result.outputPath, outputMime(result.fileName));
     await recordSuccess(job);
     await job.progress(100);
+    logWorkerJob('转换任务完成', job, { outputKey: s3Key, fileName: result.fileName });
 
     return {
       s3Key,
@@ -160,13 +185,18 @@ function startQueueProcessor(role) {
 
   queue.process(1, handleConvertJob);
   queue.on('failed', (job, error) => {
-    console.error(`转换任务失败 queue=${queue.name} taskId=${job && job.id}:`, error.message);
+    if (job) {
+      logWorkerJob('转换任务失败', job, { error: error.message });
+      return;
+    }
+    console.error('转换任务失败', { ...workerIdentity, queue: queue.name, error: error.message });
   });
 }
 
 config.workerRoles.forEach(startQueueProcessor);
 
 console.log('转换鸭转换 Worker 已启动', {
+  ...workerIdentity,
   roles: config.workerRoles,
   queues: queueNames,
   timeout: defaultJobOptions.timeout

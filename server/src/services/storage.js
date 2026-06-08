@@ -8,7 +8,9 @@ const {
   CreateMultipartUploadCommand,
   UploadPartCommand,
   CompleteMultipartUploadCommand,
-  AbortMultipartUploadCommand
+  AbortMultipartUploadCommand# 替换为实际日志路径
+grep "audit-media" /var/log/nginx/access.log | tail -20
+
 } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const config = require('../config');
@@ -35,7 +37,9 @@ function createClient(endpoint) {
   });
 }
 
-const internalClient = createClient(config.s3.endpoint);
+// internalClient: 服务器到 MinIO 的内部文件传输（通常用 HTTP，不经公网代理）
+const internalClient = createClient(config.s3.internalEndpoint);
+// publicClient: 生成预签名 URL 给客户端/微信访问（用公网 HTTPS 地址）
 const publicClient = createClient(config.s3.publicUrl);
 
 function objectParams(key, extra = {}) {

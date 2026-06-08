@@ -9,8 +9,12 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const convertRoutes = require('./routes/convert');
 const ratesRoutes = require('./routes/rates');
+const { cleanupTempFiles } = require('./utils/cleanup');
 
 const app = express();
+
+// 信任 Nginx/Caddy 反向代理的 X-Forwarded-* 头
+app.set('trust proxy', 1);
 
 fs.mkdirSync(config.uploadDir, { recursive: true });
 fs.mkdirSync(config.outputDir, { recursive: true });
@@ -52,6 +56,9 @@ app.use((error, req, res, next) => {
 });
 
 if (require.main === module) {
+  cleanupTempFiles();
+  setInterval(cleanupTempFiles, 60 * 60 * 1000);
+
   app.listen(config.port, () => {
     console.log(`转换鸭后端服务已启动：http://localhost:${config.port}`);
   });

@@ -1,6 +1,6 @@
 const { BASE_URL, request } = require("../../utils/request");
-const { uploadAndCreateConvertJob, inferMimeType } = require("../../utils/storageUpload");
 const { logUserAction } = require("../../utils/debug");
+const auth = require("../../utils/auth");
 
 Page({
   data: {
@@ -55,9 +55,7 @@ Page({
       return;
     }
 
-    const fs = wx.getFileSystemManager();
-    const stat = fs.statSync(this.data.videoPath);
-    this.uploadAndCreateJob(stat.size);
+    this.uploadToServer();
   },
 
   fileName() {
@@ -65,44 +63,79 @@ Page({
     return parts[parts.length - 1] || "video.mp4";
   },
 
-  async uploadAndCreateJob(fileSize) {
-    const fileName = this.fileName();
-
+  // 视频上传到服务器 → 服务器先审核 → 审核通过后上传到 MinIO → 分发 Worker
+  async uploadToServer() {
     this.setData({
       uploading: true,
       progress: 0,
-      progressText: "准备上传...",
+      progressText: "正在上传到服务器...",
       taskId: ""
     });
 
     try {
-      const job = await uploadAndCreateConvertJob({
-        type: "video",
+      // 确保已登录
+      if (!auth.getToken()) {
+        await auth.login();
+      }
+
+      const token = auth.getToken();
+      const fileName = this.fileName();
+
+      // 创建上传任务
+      const uploadTask = wx.uploadFile({
+        url: `${BASE_URL}/api/convert/upload`,
         filePath: this.data.videoPath,
-        fileName,
-        fileSize,
-        mimeType: inferMimeType(fileName, "video"),
-        targetFormat: "gif",
-        duration: Number(this.data.duration),
-        startTime: 0,
-        width: 480,
-        fps: 24,
-        onProgress: (progress, text) => {
-          this.setData({ progress, progressText: text });
+        name: "file",
+        header: {
+          Authorization: `Bearer ${token}`
+        },
+        formData: {
+          type: "video",
+          targetFormat: "gif",
+          duration: String(Number(this.data.duration) || 5),
+          startTime: "0",
+          width: "480",
+          fps: "24",
+          fileName: fileName
+        },
+        success: (res) => {
+          let data;
+          try {
+            data = JSON.parse(res.data);
+          } catch {
+            throw new Error("服务器响应异常");
+          }
+
+          if (res.statusCode !== 202) {
+            throw new Error((data && data.message) || "上传失败");
+          }
+
+          const taskId = data.taskId;
+          if (!taskId) {
+            throw new Error("任务创建失败");
+          }
+
+          this.setData({
+            taskId,
+            progress: 85,
+            progressText: "上传完成，等待审核与处理"
+          });
+          this.pollProgress(taskId);
+        },
+        fail: (err) => {
+          console.error("video upload failed", err);
+          wx.showToast({ title: err.errMsg || "上传失败", icon: "none" });
+          this.setData({ uploading: false, progressText: "" });
         }
       });
 
-      const taskId = job.taskId || (job.data && job.data.taskId);
-      if (!taskId) {
-        throw new Error(job.message || "任务创建失败");
-      }
-
-      this.setData({
-        taskId,
-        progress: 85,
-        progressText: "上传完成，等待处理"
+      // 监听上传进度
+      uploadTask.onProgressUpdate((res) => {
+        this.setData({
+          progress: Math.min(Math.round(res.progress * 0.80), 80),
+          progressText: `上传中 ${res.progress}%`
+        });
       });
-      this.pollProgress(taskId);
     } catch (err) {
       console.error("video upload failed", err);
       wx.showToast({ title: err.message || "上传失败", icon: "none" });
@@ -134,7 +167,7 @@ Page({
 
           if (task.status === "failed") {
             this.clearPollTimer();
-            wx.showToast({ title: "转换失败", icon: "none" });
+            wx.showToast({ title: task.failedReason || "转换失败", icon: "none" });
             this.setData({ uploading: false, progressText: "" });
             return;
           }

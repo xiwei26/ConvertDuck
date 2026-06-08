@@ -35,6 +35,8 @@ const chunkUpload = multer({
 const router = express.Router();
 
 router.get('/audit-media/:filename', convertController.auditMedia);
+// 微信异步审核回调：XML 格式，需签名验证
+router.post('/media-check-callback', express.text({ type: 'text/xml' }), convertController.auditCallback);
 router.post('/check-image', auth, upload.single('file'), convertController.checkImage);
 router.post('/upload-url', auth, express.json(), convertController.getUploadUrl);
 router.post('/create-job', auth, express.json(), convertController.createJob);

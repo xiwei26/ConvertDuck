@@ -111,10 +111,31 @@ const multipartCompleteSchema = Joi.object({
   })).min(1).required()
 });
 
+const Redis = require('ioredis');
+const redis = new Redis(config.redisUrl);
+
+const AUDIT_TRACE_PREFIX = 'convertduck:audit:trace:';
+const AUDIT_TRACE_TTL = 3600; // 1 小时过期
+
 function removeLocalFile(file) {
   if (file && file.path) {
     fs.unlink(file.path, () => {});
   }
+}
+
+async function storeAuditTrace(traceId, userId, s3Key, auditFilename) {
+  await redis.set(
+    `${AUDIT_TRACE_PREFIX}${traceId}`,
+    JSON.stringify({ userId, s3Key, auditFilename }),
+    'EX',
+    AUDIT_TRACE_TTL
+  );
+}
+
+async function getAuditTrace(traceId) {
+  const raw = await redis.get(`${AUDIT_TRACE_PREFIX}${traceId}`);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch { return null; }
 }
 
 function getSourceFormat(file) {
@@ -124,6 +145,11 @@ function getSourceFormat(file) {
 function getAuditMediaUrl(file) {
   const token = createAuditMediaToken(file.filename, config.jwtSecret);
   return `${config.publicBaseUrl}/api/convert/audit-media/${encodeURIComponent(file.filename)}?token=${token}`;
+}
+
+function auditFileName(file) {
+  const filename = path.basename(file && file.filename ? file.filename : '');
+  return filename && filename === file.filename ? filename : null;
 }
 
 function normalizeExt(fileName, sourceFormat) {
@@ -255,6 +281,14 @@ async function upload(req, res, next) {
   try {
     if (!req.file) {
       return res.status(400).json({ message: '请上传文件' });
+    }
+    // wx.uploadFile 的 formData 字段均为字符串，需转为数值
+    if (req.body) {
+      ['startTime', 'duration', 'width', 'fps'].forEach((field) => {
+        if (typeof req.body[field] === 'string') {
+          req.body[field] = Number(req.body[field]);
+        }
+      });
     }
     return await createConvertJob(req, res, req.file);
   } catch (error) {
@@ -538,12 +572,12 @@ async function createJob(req, res, next) {
   }
 }
 
-async function ensureS3File(req, file, value, metadata) {
+async function ensureS3File(req, file, value, metadata, plannedS3Key) {
   if (file.s3Key) {
     return file.s3Key;
   }
 
-  const s3Key = buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
+  const s3Key = plannedS3Key || buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
   await storage.uploadLocalFile(s3Key, file.path, metadata.mimetype);
   return s3Key;
 }
@@ -564,22 +598,34 @@ async function createConvertJob(req, res, file, validatedBody) {
     }
 
     const metadata = validateConversion(body, file);
-    const s3Key = await ensureS3File(req, file, body, metadata);
+    const plannedS3Key = file.s3Key || buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
 
+    // 视频：先提交内容审核，提交成功后再上传到 MinIO；本地审核文件等微信回调后清理。
     let securityAudit = null;
-    if (body.type === 'video') {
-      const mediaUrl = await storage.getPresignedDownloadUrl(
-        s3Key,
-        PRESIGNED_AUDIT_EXPIRES_SECONDS,
-        metadata.originalName
-      );
-
+    if (body.type === 'video' && !file.s3Key) {
+      const mediaUrl = getAuditMediaUrl(file);
+      console.log('提交微信安全审核 mediaUrl=', mediaUrl);
       securityAudit = await wechat.submitMediaContentCheck({
         mediaUrl,
         mediaType: config.wx.videoMediaType,
         openid: req.user.openid
       });
+      console.log('微信安全审核提交结果', securityAudit);
+      // 存储 trace_id 以便后续回调匹配任务
+      if (securityAudit && securityAudit.trace_id) {
+        await storeAuditTrace(
+          securityAudit.trace_id,
+          req.user.id,
+          plannedS3Key,
+          auditFileName(file)
+        );
+      }
     }
+
+    // WeChat 接受提交后先继续转换流程，最终审核结果通过异步回调处理。
+    console.log('开始上传到 MinIO...');
+    const s3Key = await ensureS3File(req, file, body, metadata, plannedS3Key);
+    console.log('MinIO 上传完成 s3Key=', s3Key);
 
     const queue = getQueueForType(body.type);
     if (!queue) {
@@ -608,13 +654,17 @@ async function createConvertJob(req, res, file, validatedBody) {
       securityAudit
     });
 
-    removeLocalFile(file);
+    const shouldRemoveUploadedFile = !(body.type === 'video' && securityAudit && securityAudit.trace_id && file.filename);
+    if (shouldRemoveUploadedFile) {
+      removeLocalFile(file);
+    }
     return res.status(202).json({
       taskId: buildTaskId(body.type, job.id),
       status: 'queued'
     });
   } catch (error) {
     removeLocalFile(file);
+    console.error('createConvertJob 失败:', error.message, error.stack);
     return error.status ? res.status(error.status).json({ message: error.message }) : Promise.reject(error);
   }
 }
@@ -686,9 +736,91 @@ async function download(req, res, next) {
   }
 }
 
+async function auditCallback(req, res, next) {
+  try {
+    const { signature, timestamp, nonce, openid } = req.query;
+    const xmlBody = req.body || '';
+
+    // 1. 验证微信签名
+    if (!signature || !timestamp || !nonce) {
+      return res.status(403).send('Forbidden');
+    }
+
+    const callbackToken = config.wx.callbackToken;
+    if (callbackToken) {
+      const crypto = require('crypto');
+      const sorted = [callbackToken, timestamp, nonce].sort().join('');
+      const expected = crypto.createHash('sha1').update(sorted).digest('hex');
+      if (signature !== expected) {
+        console.warn('微信回调签名验证失败');
+        return res.status(403).send('Forbidden');
+      }
+    }
+
+    // 2. 解析 XML 提取 trace_id 和审核结果
+    console.log('微信回调 XML body:', xmlBody);
+
+    function xmlValue(xml, tag) {
+      const regex = new RegExp(`<${tag}><!\\[CDATA\\[([^\\]]*)\\]\\]></${tag}>|<${tag}>([^<]*)</${tag}>`, 'i');
+      const match = xml.match(regex);
+      if (match) return match[1] !== undefined ? match[1] : match[2];
+      return null;
+    }
+
+    // 从整个 XML 提取 trace_id
+    const traceId = xmlValue(xmlBody, 'trace_id');
+
+    // 提取 suggest：可能在 <result><suggest> 或单独 <suggest>
+    let suggest = null;
+    const resultSection = xmlBody.match(/<result>([\s\S]*?)<\/result>/i);
+    if (resultSection) {
+      suggest = xmlValue(resultSection[1], 'suggest');
+    }
+    // 回退：从整个 XML 中找 suggest
+    if (!suggest) {
+      suggest = xmlValue(xmlBody, 'suggest');
+    }
+
+    console.log(`微信媒体审核回调 traceId=${traceId} suggest=${suggest} openid=${openid}`);
+
+    if (!traceId) {
+      // 可能只是 URL 验证请求（GET），这里返回空响应即可
+      // POST 但没有 trace_id，可能是其他类型的事件通知，直接返回成功
+      return res.send('success');
+    }
+
+    // 3. 查找关联的上传记录
+    const trace = await getAuditTrace(traceId);
+    if (!trace) {
+      return res.send('success');
+    }
+
+    const isRisky = suggest === 'risky' || suggest === 'review';
+
+    if (isRisky) {
+      console.warn(`视频内容审核不通过 traceId=${traceId} userId=${trace.userId} s3Key=${trace.s3Key}`);
+      try {
+        await storage.deleteFile(trace.s3Key);
+      } catch (err) {
+        console.error(`删除审核不通过文件失败: ${err.message}`);
+      }
+    }
+
+    // 清理 Redis 记录；本地审核文件由 1 天保留期的临时文件清理任务删除。
+    await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
+
+    return res.send('success');
+  } catch (error) {
+    console.error('审核回调处理失败:', error);
+    // 始终返回 success 避免微信重复推送
+    return res.send('success');
+  }
+}
+
 module.exports = {
   checkImage,
   auditMedia,
+  auditCallback,
   upload,
   uploadChunk,
   uploadMerge,

@@ -28,7 +28,8 @@ module.exports = {
   wx: {
     appid: process.env.WX_APPID || '',
     secret: process.env.WX_SECRET || '',
-    videoMediaType: Number(process.env.WECHAT_VIDEO_MEDIA_TYPE || 2)
+    videoMediaType: Number(process.env.WECHAT_VIDEO_MEDIA_TYPE || 2),
+    callbackToken: process.env.WX_CALLBACK_TOKEN || ''
   },
   publicBaseUrl: process.env.PUBLIC_BASE_URL || 'https://api.xiwei1993.xyz',
   exchangeRates: {
@@ -37,6 +38,7 @@ module.exports = {
   },
   s3: {
     endpoint: process.env.S3_ENDPOINT || 'http://localhost:9000',
+    internalEndpoint: process.env.S3_INTERNAL_ENDPOINT || process.env.S3_ENDPOINT || 'http://localhost:9000',
     accessKey: process.env.S3_ACCESS_KEY || '',
     secretKey: process.env.S3_SECRET_KEY || '',
     bucket: process.env.S3_BUCKET || 'convertduck',
