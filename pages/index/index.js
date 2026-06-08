@@ -2,7 +2,6 @@ const { logUserAction } = require("../../utils/debug");
 
 Page({
   data: {
-    keyword: "",
     categories: [
       {
         title: "图片转换",
@@ -33,10 +32,6 @@ Page({
         enabled: false
       }
     ]
-  },
-
-  onSearchInput(event) {
-    this.setData({ keyword: event.detail.value });
   },
 
   onCategoryTap(event) {

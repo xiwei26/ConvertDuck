@@ -15,10 +15,6 @@
         </view>
       </view>
       <view class="hero-subtitle">图片转换、单位换算，一点就转。</view>
-      <view class="search-box">
-        <text class="search-icon">⌕</text>
-        <input value="{{keyword}}" placeholder="搜索转换工具" placeholder-class="placeholder" bindinput="onSearchInput" />
-      </view>
     </view>
 
     <view class="duck-section">
@@ -34,6 +30,10 @@
             <view wx:if="{{!item.enabled}}" class="coming-badge">即将上线</view>
           </view>
         </block>
+      </view>
+      <view class="tips-card">
+        <text class="tips-icon">💡</text>
+        <text class="tips-text">图片 ⇄ PDF 互转，在<text class="tips-highlight">PDF转换</text>模块里哦～</text>
       </view>
     </view>
 
