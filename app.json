@@ -30,6 +30,12 @@
       ]
     },
     {
+      "root": "pages/pdf-tools",
+      "pages": [
+        "pdf-tools"
+      ]
+    },
+    {
       "root": "pages/history",
       "pages": [
         "history"

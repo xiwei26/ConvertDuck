@@ -72,6 +72,9 @@ const validDocumentConversions = {
 const conversionSchema = Joi.object({
   type: Joi.string().valid('video', 'document').required(),
   s3Key: Joi.string().optional(),
+  inputS3Keys: Joi.array().items(Joi.string()).min(2).max(10).optional(),
+  operation: Joi.string().valid('pdf_split', 'pdf_merge').optional(),
+  pages: Joi.string().max(200).optional(),
   fileName: Joi.string().max(255).optional(),
   fileSize: Joi.number().integer().min(1).optional(),
   mimeType: Joi.string().allow('').optional(),
@@ -236,11 +239,19 @@ function validateConversion(value, file) {
   }
 
   if (value.type === 'document') {
-    const allowed = validDocumentConversions[sourceFormat];
-    if (!allowed || !allowed.includes(value.targetFormat)) {
-      const error = new Error(`暂不支持 ${sourceFormat} 转 ${value.targetFormat}`);
-      error.status = 400;
-      throw error;
+    if (value.operation === 'pdf_split') {
+      if (sourceFormat !== 'pdf' || value.targetFormat !== 'pdf') {
+        const error = new Error('PDF 分页仅支持 PDF 文件');
+        error.status = 400;
+        throw error;
+      }
+    } else {
+      const allowed = validDocumentConversions[sourceFormat];
+      if (!allowed || !allowed.includes(value.targetFormat)) {
+        const error = new Error(`暂不支持 ${sourceFormat} 转 ${value.targetFormat}`);
+        error.status = 400;
+        throw error;
+      }
     }
   }
 
@@ -250,6 +261,45 @@ function validateConversion(value, file) {
     mimetype: inferMime(originalName, file.mimetype || value.mimeType, sourceFormat),
     size: Number(file.size || value.fileSize)
   };
+}
+
+function validatePdfOperation(value) {
+  if (value.type !== 'document' || value.sourceFormat !== 'pdf' || value.targetFormat !== 'pdf') {
+    const error = new Error('PDF 工具仅支持 PDF 文件');
+    error.status = 400;
+    throw error;
+  }
+
+  if (value.operation === 'pdf_split') {
+    if (!value.pages || !String(value.pages).trim()) {
+      const error = new Error('请指定要提取的页码');
+      error.status = 400;
+      throw error;
+    }
+    if (value.inputS3Keys) {
+      const error = new Error('PDF 分页只支持单个文件');
+      error.status = 400;
+      throw error;
+    }
+  }
+
+  if (value.operation === 'pdf_merge') {
+    if (value.s3Key) {
+      const error = new Error('PDF 合并请使用多文件列表');
+      error.status = 400;
+      throw error;
+    }
+    if (value.pages) {
+      const error = new Error('PDF 合并不需要页码范围');
+      error.status = 400;
+      throw error;
+    }
+    if (!value.inputS3Keys || value.inputS3Keys.length < 2) {
+      const error = new Error('合并至少需要 2 个文件');
+      error.status = 400;
+      throw error;
+    }
+  }
 }
 
 function handleStorageError(error, res, next) {
@@ -555,6 +605,33 @@ async function createJob(req, res, next) {
       return res.status(400).json({ message: error.message });
     }
 
+    if (value.operation) {
+      validatePdfOperation(value);
+    }
+
+    // PDF 合并：多文件输入
+    if (value.operation === 'pdf_merge') {
+      if (!value.inputS3Keys || value.inputS3Keys.length < 2) {
+        return res.status(400).json({ message: '合并至少需要 2 个文件' });
+      }
+      for (const key of value.inputS3Keys) {
+        if (!userOwnsS3Key(req.user.id, key)) {
+          return res.status(403).json({ message: '无权访问该文件' });
+        }
+      }
+      return await createMergeJob(req, res, value);
+    }
+
+    // PDF 分页：单文件 + pages
+    if (value.operation === 'pdf_split') {
+      if (!value.pages) {
+        return res.status(400).json({ message: '请指定要提取的页码' });
+      }
+      if (!value.s3Key) {
+        return res.status(400).json({ message: '请先上传文件' });
+      }
+    }
+
     if (!userOwnsS3Key(req.user.id, value.s3Key)) {
       return res.status(403).json({ message: '无权访问该文件' });
     }
@@ -570,6 +647,39 @@ async function createJob(req, res, next) {
   } catch (error) {
     return next(error);
   }
+}
+
+async function createMergeJob(req, res, value) {
+  if (await userHasActiveJob(req.user.id)) {
+    return res.status(429).json({ message: '您有正在进行的转换任务，请等待完成后再试' });
+  }
+
+  const queue = getQueueForType('document');
+  if (!queue) {
+    return res.status(400).json({ message: '不支持的转换类型' });
+  }
+
+  const job = await queue.add({
+    userId: req.user.id,
+    file: {
+      s3Key: value.inputS3Keys[0],
+      originalName: 'merged.pdf',
+      size: 0,
+      mimetype: 'application/pdf'
+    },
+    inputS3Keys: value.inputS3Keys,
+    options: {
+      type: 'document',
+      sourceFormat: 'pdf',
+      targetFormat: 'pdf',
+      operation: 'pdf_merge'
+    }
+  });
+
+  return res.status(202).json({
+    taskId: buildTaskId('document', job.id),
+    status: 'queued'
+  });
 }
 
 async function ensureS3File(req, file, value, metadata, plannedS3Key) {
@@ -649,7 +759,9 @@ async function createConvertJob(req, res, file, validatedBody) {
         duration: body.duration,
         width: body.width,
         fps: body.fps,
-        pageSize: body.pageSize
+        pageSize: body.pageSize,
+        operation: body.operation,
+        pages: body.pages
       },
       securityAudit
     });

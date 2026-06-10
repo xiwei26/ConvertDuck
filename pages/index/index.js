@@ -25,6 +25,13 @@ Page({
         enabled: true
       },
       {
+        title: "PDF工具",
+        desc: "分页 / 合并",
+        icon: "📑",
+        path: "/pages/pdf-tools/pdf-tools",
+        enabled: true
+      },
+      {
         title: "视频转GIF",
         desc: "MP4 / MOV / WEBM",
         icon: "🎬",
