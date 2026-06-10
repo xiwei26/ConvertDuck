@@ -3,7 +3,7 @@ const fs = require("fs");
 
 const storageService = fs.readFileSync("server/src/services/storage.js", "utf8");
 const convertController = fs.readFileSync("server/src/controllers/convert.js", "utf8");
-const uploadUtil = fs.readFileSync("utils/storageUpload.js", "utf8");
+const uploadUtil = fs.readFileSync("pages/convert-document/utils/storageUpload.js", "utf8");
 
 assert.ok(storageService.includes("getPresignedUploadUrl"));
 assert.ok(

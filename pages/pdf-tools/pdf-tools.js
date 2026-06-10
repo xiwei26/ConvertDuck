@@ -1,5 +1,5 @@
 const { request } = require("../../utils/request");
-const { uploadFileToStorage } = require("../../utils/storageUpload");
+const { uploadFileToStorage } = require("./utils/storageUpload");
 
 const PDF_MAX_SIZE = 20 * 1024 * 1024;
 const MERGE_MAX_TOTAL_SIZE = 100 * 1024 * 1024;

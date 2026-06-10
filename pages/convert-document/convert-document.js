@@ -1,5 +1,5 @@
 const { BASE_URL, request } = require("../../utils/request");
-const { uploadAndCreateConvertJob, inferMimeType } = require("../../utils/storageUpload");
+const { uploadAndCreateConvertJob, inferMimeType } = require("./utils/storageUpload");
 const { logUserAction } = require("../../utils/debug");
 
 const DOC_MAX_SIZE = 20 * 1024 * 1024;

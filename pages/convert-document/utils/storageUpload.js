@@ -1,5 +1,5 @@
-const { request } = require("./request");
-const auth = require("./auth");
+const { request } = require("../../../utils/request");
+const auth = require("../../../utils/auth");
 
 const DIRECT_UPLOAD_LIMIT = 5 * 1024 * 1024;
 const DEFAULT_PART_SIZE = 5 * 1024 * 1024;

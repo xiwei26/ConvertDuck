@@ -1,4 +1,4 @@
-const { convertImageByCanvas } = require("../../utils/convert");
+const { convertImageByCanvas } = require("./utils/convert");
 const { BASE_URL } = require("../../utils/request");
 const auth = require("../../utils/auth");
 const { logUserAction } = require("../../utils/debug");

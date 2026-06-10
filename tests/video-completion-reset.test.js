@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 
 const requestPath = path.resolve(__dirname, "../utils/request.js");
-const storageUploadPath = path.resolve(__dirname, "../utils/storageUpload.js");
+const storageUploadPath = path.resolve(__dirname, "../pages/convert-document/utils/storageUpload.js");
 const debugPath = path.resolve(__dirname, "../utils/debug.js");
 const pagePath = path.resolve(__dirname, "../pages/convert-video/convert-video.js");
 

@@ -2,7 +2,7 @@ const assert = require("assert");
 const fs = require("fs");
 const vm = require("vm");
 
-const source = fs.readFileSync("utils/storageUpload.js", "utf8");
+const source = fs.readFileSync("pages/convert-document/utils/storageUpload.js", "utf8");
 const apiRequests = [];
 const putRequests = [];
 
@@ -10,7 +10,7 @@ const sandbox = {
   module: { exports: {} },
   exports: {},
   require(name) {
-    if (name === "./request") {
+    if (name === "../../../utils/request") {
       return {
         request(options) {
           apiRequests.push(options);
@@ -28,7 +28,7 @@ const sandbox = {
         }
       };
     }
-    if (name === "./auth") {
+    if (name === "../../../utils/auth") {
       return {
         getToken() {
           return "token";
@@ -61,7 +61,7 @@ const sandbox = {
   Uint8Array
 };
 
-vm.runInNewContext(source, sandbox, { filename: "utils/storageUpload.js" });
+vm.runInNewContext(source, sandbox, { filename: "pages/convert-document/utils/storageUpload.js" });
 
 (async () => {
   await sandbox.module.exports.uploadAndCreateConvertJob({
