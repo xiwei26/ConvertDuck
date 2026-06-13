@@ -114,8 +114,21 @@ async function prepareInput(job) {
   };
 }
 
+async function prepareMergeInputs(job) {
+  const inputS3Keys = job.data.inputS3Keys || [];
+  const localPaths = [];
+
+  for (let i = 0; i < inputS3Keys.length; i++) {
+    const localPath = path.join(config.uploadDir, `merge-${job.id}-${i}-${uuidv4()}.pdf`);
+    await storage.downloadToFile(inputS3Keys[i], localPath);
+    localPaths.push(localPath);
+  }
+
+  return localPaths;
+}
+
 async function convertByType(job, inputPath) {
-  const { type } = job.data.options;
+  const { type, operation } = job.data.options;
 
   if (type === 'video') {
     return converter.videoToGif(inputPath, job.data.options, async (progress) => {
@@ -124,6 +137,23 @@ async function convertByType(job, inputPath) {
   }
 
   if (type === 'document') {
+    if (operation === 'pdf_split') {
+      return converter.pdfSplit(inputPath, job.data.options, async (progress) => {
+        await job.progress(Math.max(5, Math.min(progress, 95)));
+      });
+    }
+
+    if (operation === 'pdf_merge') {
+      const mergePaths = await prepareMergeInputs(job);
+      try {
+        return await converter.pdfMerge(mergePaths, job.data.options, async (progress) => {
+          await job.progress(Math.max(5, Math.min(progress, 95)));
+        });
+      } finally {
+        mergePaths.forEach(removeFile);
+      }
+    }
+
     return converter.convertDocument(inputPath, job.data.options, async (progress) => {
       await job.progress(Math.max(5, Math.min(progress, 95)));
     });
@@ -145,9 +175,13 @@ async function handleConvertJob(job) {
   try {
     logWorkerJob('转换任务开始', job);
     await job.progress(5);
-    preparedInput = await prepareInput(job);
 
-    result = await convertByType(job, preparedInput.inputPath);
+    const isMerge = job.data.options.operation === 'pdf_merge';
+    if (!isMerge) {
+      preparedInput = await prepareInput(job);
+    }
+
+    result = await convertByType(job, preparedInput ? preparedInput.inputPath : null);
     const s3Key = outputKeyFor(job, result);
 
     await storage.uploadLocalFile(s3Key, result.outputPath, outputMime(result.fileName));

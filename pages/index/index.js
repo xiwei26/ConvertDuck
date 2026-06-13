@@ -4,24 +4,34 @@ Page({
   data: {
     categories: [
       {
-        title: "图片转换",
-        desc: "PNG / JPG / WEBP",
-        icon: "🖼",
-        path: "/pages/convert-image/convert-image",
+        title: "普通文档转换",
+        desc: "PDF / Word / Excel / PPT",
+        icon: "📄",
+        path: "/pages/convert-document/convert-document",
         enabled: true
       },
       {
-        title: "单位转换",
+        title: "PDF专项工具",
+        desc: "分页 / 合并",
+        icon: "📑",
+        path: "/pages/pdf-tools/pdf-tools",
+        enabled: true
+      },
+
+      {
+        title: "常用单位换算",
         desc: "长度 / 汇率 / 时区",
         icon: "🔄",
         path: "/pages/unit-convert/unit-convert",
         enabled: true
       },
+
+
       {
-        title: "PDF转换",
-        desc: "PDF / Word / Excel / PPT",
-        icon: "📄",
-        path: "/pages/convert-document/convert-document",
+        title: "图片格式转换",
+        desc: "PNG / JPG / WEBP",
+        icon: "🖼",
+        path: "/pages/convert-image/convert-image",
         enabled: true
       },
       {

@@ -362,6 +362,149 @@ async function convertDocument(inputPath, options, onProgress) {
   throw new Error(`不支持的转换: ${sourceFormat} -> ${targetFormat}`);
 }
 
+// 解析页码字符串，支持 "1-3, 5, 8-10" 格式
+function parsePages(pagesStr, totalPages) {
+  const pages = [];
+  const seen = new Set();
+  const parts = String(pagesStr || '').split(',');
+
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.includes('-')) {
+      const [startStr, endStr] = trimmed.split('-');
+      const start = parseInt(startStr.trim(), 10);
+      const end = parseInt(endStr.trim(), 10);
+      if (isNaN(start) || isNaN(end)) continue;
+      for (let i = Math.max(1, start); i <= Math.min(totalPages, end); i++) {
+        if (!seen.has(i)) {
+          seen.add(i);
+          pages.push(i);
+        }
+      }
+    } else {
+      const num = parseInt(trimmed, 10);
+      if (!isNaN(num) && num >= 1 && num <= totalPages && !seen.has(num)) {
+        seen.add(num);
+        pages.push(num);
+      }
+    }
+  }
+
+  return pages;
+}
+
+// PDF 分页：提取指定页面生成新 PDF
+async function pdfSplit(inputPath, options, onProgress) {
+  const { PDFDocument } = require('pdf-lib');
+
+  if (typeof onProgress === 'function') onProgress(10);
+
+  let srcDoc;
+  try {
+    const pdfBytes = fs.readFileSync(inputPath);
+    srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  } catch (err) {
+    throw new Error('PDF 文件无效或已损坏');
+  }
+
+  const totalPages = srcDoc.getPageCount();
+  const pages = parsePages(options.pages, totalPages);
+
+  if (pages.length === 0) {
+    const error = new Error(`页码无效，文件共 ${totalPages} 页`);
+    error.status = 400;
+    throw error;
+  }
+
+  if (typeof onProgress === 'function') onProgress(30);
+
+  const newDoc = await PDFDocument.create();
+
+  for (let i = 0; i < pages.length; i++) {
+    const [copiedPage] = await newDoc.copyPages(srcDoc, [pages[i] - 1]);
+    newDoc.addPage(copiedPage);
+
+    if (typeof onProgress === 'function') {
+      onProgress(30 + Math.round(((i + 1) / pages.length) * 50));
+    }
+  }
+
+  if (typeof onProgress === 'function') onProgress(90);
+
+  const pdfBytesOut = await newDoc.save();
+  const fileName = `${uuidv4()}.pdf`;
+  const outputPath = path.join(config.outputDir, fileName);
+  fs.writeFileSync(outputPath, pdfBytesOut);
+
+  if (typeof onProgress === 'function') onProgress(100);
+
+  return {
+    outputPath,
+    fileName,
+    totalPages,
+    extractedPages: pages.length
+  };
+}
+
+// PDF 合并：多个 PDF 合成一个
+async function pdfMerge(inputPaths, options, onProgress) {
+  const { PDFDocument } = require('pdf-lib');
+
+  if (!inputPaths || inputPaths.length < 2) {
+    const error = new Error('合并至少需要 2 个 PDF 文件');
+    error.status = 400;
+    throw error;
+  }
+
+  const mergedDoc = await PDFDocument.create();
+  const totalFiles = inputPaths.length;
+  let totalPages = 0;
+
+  for (let i = 0; i < totalFiles; i++) {
+    let srcDoc;
+    try {
+      const pdfBytes = fs.readFileSync(inputPaths[i]);
+      srcDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+    } catch (err) {
+      console.warn(`合并文件 ${path.basename(inputPaths[i])} 失败:`, err.message);
+      continue;
+    }
+
+    const pageIndices = srcDoc.getPageIndices();
+    if (pageIndices.length > 0) {
+      const copiedPages = await mergedDoc.copyPages(srcDoc, pageIndices);
+      copiedPages.forEach(page => mergedDoc.addPage(page));
+      totalPages += copiedPages.length;
+    }
+
+    if (typeof onProgress === 'function') {
+      onProgress(Math.round(((i + 1) / totalFiles) * 90));
+    }
+  }
+
+  if (mergedDoc.getPageCount() === 0) {
+    throw new Error('所有文件均无效，无法合并');
+  }
+
+  if (typeof onProgress === 'function') onProgress(95);
+
+  const pdfBytesOut = await mergedDoc.save();
+  const fileName = `${uuidv4()}.pdf`;
+  const outputPath = path.join(config.outputDir, fileName);
+  fs.writeFileSync(outputPath, pdfBytesOut);
+
+  if (typeof onProgress === 'function') onProgress(100);
+
+  return {
+    outputPath,
+    fileName,
+    totalFiles,
+    totalPages
+  };
+}
+
 module.exports = {
   videoToGif,
   documentToPdf,
@@ -369,6 +512,9 @@ module.exports = {
   pdfToImage,
   pdfToWord,
   convertDocument,
+  parsePages,
+  pdfSplit,
+  pdfMerge,
   isLibreOfficeAvailable: LIBREOFFICE_AVAILABLE,
   isPdftoppmAvailable: PDFTOPPM_AVAILABLE
 };

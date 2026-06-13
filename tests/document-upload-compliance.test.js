@@ -3,7 +3,7 @@ const fs = require("fs");
 
 const documentPage = fs.readFileSync("pages/convert-document/convert-document.js", "utf8");
 const documentWxml = fs.readFileSync("pages/convert-document/convert-document.wxml", "utf8");
-const storageUpload = fs.readFileSync("utils/storageUpload.js", "utf8");
+const storageUpload = fs.readFileSync("pages/convert-document/utils/storageUpload.js", "utf8");
 const convertController = fs.readFileSync("server/src/controllers/convert.js", "utf8");
 const converter = fs.readFileSync("server/src/services/converter.js", "utf8");
 

@@ -1,0 +1,244 @@
+page {
+  height: 100vh;
+}
+
+.scrollarea {
+  height: 100vh;
+  background: #FFF8E1;
+}
+
+.pdf-tools-page {
+  padding-bottom: 56rpx;
+}
+
+.tabs {
+  display: flex;
+  padding: 8rpx;
+  border-radius: 44rpx;
+  background: #FFF3CD;
+}
+
+.tab {
+  flex: 1;
+  height: 72rpx;
+  border-radius: 36rpx;
+  color: #8D6E63;
+  text-align: center;
+  line-height: 72rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.tab.active {
+  background: #FFC107;
+  color: #3E2723;
+}
+
+.panel {
+  margin-top: 28rpx;
+  padding: 30rpx;
+  border-radius: 24rpx;
+  background: #FFFFFF;
+  box-shadow: 0 12rpx 36rpx rgba(121, 85, 72, 0.08);
+}
+
+.section {
+  margin-bottom: 28rpx;
+}
+
+.section-title {
+  margin-bottom: 16rpx;
+  color: #3E2723;
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.file-picker {
+  min-height: 128rpx;
+  padding: 28rpx;
+  border: 3rpx dashed #FFD54F;
+  border-radius: 24rpx;
+  background: #FFFBF0;
+  color: #8D6E63;
+  text-align: center;
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+
+.pages-input {
+  width: 100%;
+  height: 88rpx;
+  padding: 0 24rpx;
+  border-radius: 20rpx;
+  background: #FFF8E1;
+  color: #3E2723;
+  font-size: 28rpx;
+}
+
+.hint {
+  margin-top: 12rpx;
+  color: #A1887F;
+  font-size: 24rpx;
+}
+
+.progress-bar {
+  position: relative;
+  height: 36rpx;
+  margin: 28rpx 0;
+  overflow: hidden;
+  border-radius: 18rpx;
+  background: #FFE082;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 18rpx;
+  background: #FFC107;
+  transition: width 0.3s;
+}
+
+.progress-text {
+  position: absolute;
+  top: 50%;
+  right: 18rpx;
+  transform: translateY(-50%);
+  color: #3E2723;
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.file-list {
+  margin: 18rpx 0;
+}
+
+.file-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 108rpx;
+  margin-bottom: 16rpx;
+  padding: 20rpx;
+  border-radius: 20rpx;
+  background: #FFF8E1;
+  gap: 18rpx;
+}
+
+.file-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.file-name {
+  overflow: hidden;
+  color: #3E2723;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.file-size {
+  margin-top: 8rpx;
+  color: #A1887F;
+  font-size: 22rpx;
+}
+
+.file-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  width: 172rpx;
+  gap: 8rpx;
+}
+
+.file-action-btn,
+.file-action-placeholder {
+  flex: 0 0 52rpx;
+  width: 52rpx;
+  height: 52rpx;
+}
+
+.file-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 26rpx;
+  text-align: center;
+  line-height: 1;
+  font-size: 26rpx;
+  font-weight: 800;
+}
+
+.btn-move {
+  background: #FFF3CD;
+  color: #FF9800;
+}
+
+.btn-remove {
+  background: #FFE8E0;
+  color: #D84315;
+}
+
+.btn-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 92rpx;
+  border: 3rpx dashed #FFD54F;
+  border-radius: 46rpx;
+  background: #FFFBF0;
+  color: #FF9800;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.result-card {
+  margin-top: 28rpx;
+  padding: 24rpx;
+  border: 2rpx solid #C8E6C9;
+  border-radius: 20rpx;
+  background: #F1F8E9;
+}
+
+.result-title {
+  margin-bottom: 18rpx;
+  color: #2E7D32;
+  font-size: 30rpx;
+  font-weight: 800;
+}
+
+.result-actions {
+  display: flex;
+  gap: 16rpx;
+}
+
+.actions {
+  margin-top: 30rpx;
+}
+
+.btn-primary,
+.btn-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 92rpx;
+  border-radius: 46rpx;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.btn-primary {
+  flex: 1;
+  background: #FFC107;
+  color: #3E2723;
+}
+
+.btn-secondary {
+  flex: 1;
+  background: #FFF3CD;
+  color: #FF9800;
+}
