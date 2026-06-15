@@ -205,10 +205,15 @@ async function submitVideoBatchAudit(file, openid, startTime, duration, userId, 
   // 5. 构建审核提交任务
   const tasks = [];
 
+  // 0. 打印原始视频审核 URL（供排查）
+  const videoUrl = getAuditMediaUrlForFile(file.path);
+  console.log(`[审核] 原始视频 url: ${videoUrl}`);
+
   // 逐帧审核 (media_type: 2 = 图片)
   frames.forEach((frame) => {
     tasks.push(async () => {
       const url = getAuditMediaUrlForFile(frame.path);
+      console.log(`[审核] 第 ${frame.second} 秒帧 url: ${url}`);
       try {
         const result = await wechat.submitMediaContentCheck({
           mediaUrl: url,
@@ -219,11 +224,13 @@ async function submitVideoBatchAudit(file, openid, startTime, duration, userId, 
         });
         if (result && result.trace_id) {
           await addAuditBatchItem(batchId, result.trace_id);
+          console.log(`[审核] 第 ${frame.second} 秒帧 -> traceId=${result.trace_id}`);
           return { success: true, traceId: result.trace_id, second: frame.second };
         }
+        console.warn(`[审核] 第 ${frame.second} 秒帧 返回无 trace_id:`, JSON.stringify(result));
         return { success: false, second: frame.second, error: '无 trace_id' };
       } catch (err) {
-        console.warn(`第 ${frame.second} 秒帧审核提交失败:`, err.message);
+        console.error(`[审核] 第 ${frame.second} 秒帧提交失败:`, err.message);
         return { success: false, second: frame.second, error: err.message };
       }
     });
@@ -233,6 +240,7 @@ async function submitVideoBatchAudit(file, openid, startTime, duration, userId, 
   if (audioResult) {
     tasks.push(async () => {
       const url = getAuditMediaUrlForFile(audioResult.audioPath);
+      console.log(`[审核] 音频 url: ${url}`);
       try {
         const result = await wechat.submitMediaContentCheck({
           mediaUrl: url,
@@ -243,11 +251,13 @@ async function submitVideoBatchAudit(file, openid, startTime, duration, userId, 
         });
         if (result && result.trace_id) {
           await addAuditBatchItem(batchId, result.trace_id);
+          console.log(`[审核] 音频 -> traceId=${result.trace_id}`);
           return { success: true, traceId: result.trace_id, type: 'audio' };
         }
+        console.warn(`[审核] 音频 返回无 trace_id:`, JSON.stringify(result));
         return { success: false, type: 'audio', error: '无 trace_id' };
       } catch (err) {
-        console.warn('音频审核提交失败:', err.message);
+        console.error('[审核] 音频提交失败:', err.message);
         return { success: false, type: 'audio', error: err.message };
       }
     });
