@@ -9,7 +9,7 @@ const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const convertRoutes = require('./routes/convert');
 const ratesRoutes = require('./routes/rates');
-const { cleanupTempFiles } = require('./utils/cleanup');
+const { cleanupTempFiles, cleanupAuditFiles } = require('./utils/cleanup');
 
 const app = express();
 
@@ -58,6 +58,8 @@ app.use((error, req, res, next) => {
 if (require.main === module) {
   cleanupTempFiles();
   setInterval(cleanupTempFiles, 60 * 60 * 1000);
+  // 审核临时文件（抽帧+音频）每 10 分钟检查，超过 1 小时删除
+  setInterval(cleanupAuditFiles, 10 * 60 * 1000);
 
   app.listen(config.port, () => {
     console.log(`转换鸭后端服务已启动：http://localhost:${config.port}`);
