@@ -505,6 +505,63 @@ async function pdfMerge(inputPaths, options, onProgress) {
   };
 }
 
+// 从视频中每秒抽取一帧，输出为 PNG 文件到 outputDir
+function extractVideoFrames(inputPath, outputDir, startTime, duration) {
+  const taskId = uuidv4();
+  const framePattern = path.join(outputDir, `${taskId}_frame_%03d.png`);
+
+  return new Promise((resolve) => {
+    const totalSeconds = Math.ceil(Number(duration));
+    ffmpeg(inputPath)
+      .setStartTime(Number(startTime || 0))
+      .duration(Number(duration))
+      .outputOptions(['-vf', 'fps=1'])
+      .on('end', () => {
+        const frames = [];
+        for (let i = 1; i <= totalSeconds; i++) {
+          const p = path.join(outputDir, `${taskId}_frame_${String(i).padStart(3, '0')}.png`);
+          if (fs.existsSync(p)) {
+            frames.push({ path: p, second: i });
+          }
+        }
+        resolve({ frames, taskId });
+      })
+      .on('error', (err) => {
+        console.warn('视频抽帧失败:', err.message);
+        resolve({ frames: [], taskId });
+      })
+      .output(framePattern)
+      .run();
+  });
+}
+
+// 从视频中提取音频，输出为 MP3 到 outputDir
+function extractVideoAudio(inputPath, outputDir, startTime, duration) {
+  const taskId = uuidv4();
+  const audioPath = path.join(outputDir, `${taskId}_audio.mp3`);
+
+  return new Promise((resolve) => {
+    ffmpeg(inputPath)
+      .setStartTime(Number(startTime || 0))
+      .duration(Number(duration))
+      .noVideo()
+      .audioCodec('libmp3lame')
+      .audioBitrate('64k')
+      .on('end', () => {
+        if (fs.existsSync(audioPath)) {
+          resolve({ audioPath, taskId });
+        } else {
+          resolve(null);
+        }
+      })
+      .on('error', (err) => {
+        console.warn('视频音频提取失败:', err.message);
+        resolve(null);
+      })
+      .save(audioPath);
+  });
+}
+
 module.exports = {
   videoToGif,
   documentToPdf,
@@ -515,6 +572,8 @@ module.exports = {
   parsePages,
   pdfSplit,
   pdfMerge,
+  extractVideoFrames,
+  extractVideoAudio,
   isLibreOfficeAvailable: LIBREOFFICE_AVAILABLE,
   isPdftoppmAvailable: PDFTOPPM_AVAILABLE
 };

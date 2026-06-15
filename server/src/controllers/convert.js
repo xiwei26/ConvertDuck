@@ -5,6 +5,7 @@ const Joi = require('joi');
 const config = require('../config');
 const wechat = require('../services/wechat');
 const storage = require('../services/storage');
+const converter = require('../services/converter');
 const {
   getQueueForType,
   buildTaskId,
@@ -13,7 +14,11 @@ const {
 } = require('../services/convertQueues');
 const {
   createAuditMediaToken,
-  verifyAuditMediaToken
+  verifyAuditMediaToken,
+  createAuditBatch,
+  addAuditBatchItem,
+  recordBatchResult,
+  cleanupAuditBatch
 } = require('../utils/wechatContentSecurity');
 
 // Jobs are split into convert:document and convert:video queues.
@@ -148,6 +153,113 @@ function getSourceFormat(file) {
 function getAuditMediaUrl(file) {
   const token = createAuditMediaToken(file.filename, config.jwtSecret);
   return `${config.publicBaseUrl}/api/convert/audit-media/${encodeURIComponent(file.filename)}?token=${token}`;
+}
+
+// 为任意文件路径生成审核访问 URL
+function getAuditMediaUrlForFile(filePath) {
+  const filename = path.basename(filePath);
+  const token = createAuditMediaToken(filename, config.jwtSecret);
+  return `${config.publicBaseUrl}/api/convert/audit-media/${encodeURIComponent(filename)}?token=${token}`;
+}
+
+// 并发限制器：以指定并发数执行异步任务数组
+async function runWithConcurrency(tasks, concurrency = 5) {
+  const results = [];
+  for (let i = 0; i < tasks.length; i += concurrency) {
+    const batch = tasks.slice(i, i + concurrency);
+    const settled = await Promise.allSettled(batch.map((fn) => fn()));
+    results.push(...settled);
+  }
+  return results;
+}
+
+// 批量提交视频逐帧 + 音频审核
+async function submitVideoBatchAudit(file, openid, startTime, duration, userId, plannedS3Key) {
+  const batchId = uuidv4();
+
+  // 1. 抽帧（每秒一帧）
+  const { frames } = await converter.extractVideoFrames(
+    file.path, config.uploadDir, startTime, duration
+  );
+
+  // 2. 提取音频
+  const audioResult = await converter.extractVideoAudio(
+    file.path, config.uploadDir, startTime, duration
+  );
+
+  const totalItems = frames.length + (audioResult ? 1 : 0);
+  if (totalItems === 0) {
+    console.warn('视频未能抽取任何帧或音频，跳过批量审核');
+    return null;
+  }
+
+  // 3. 收集所有需要保留的本地文件名（供后续清理与 /audit-media 访问）
+  const fileNames = [];
+  fileNames.push(file.filename); // 原始视频
+  frames.forEach((f) => fileNames.push(path.basename(f.path)));
+  if (audioResult) fileNames.push(path.basename(audioResult.audioPath));
+
+  // 4. 创建批量审核记录
+  await createAuditBatch(batchId, userId, plannedS3Key, fileNames);
+
+  // 5. 构建审核提交任务
+  const tasks = [];
+
+  // 逐帧审核 (media_type: 2 = 图片)
+  frames.forEach((frame) => {
+    tasks.push(async () => {
+      const url = getAuditMediaUrlForFile(frame.path);
+      try {
+        const result = await wechat.submitMediaContentCheck({
+          mediaUrl: url,
+          mediaType: 2,
+          openid,
+          scene: 1,
+          version: 2
+        });
+        if (result && result.trace_id) {
+          await addAuditBatchItem(batchId, result.trace_id);
+          return { success: true, traceId: result.trace_id, second: frame.second };
+        }
+        return { success: false, second: frame.second, error: '无 trace_id' };
+      } catch (err) {
+        console.warn(`第 ${frame.second} 秒帧审核提交失败:`, err.message);
+        return { success: false, second: frame.second, error: err.message };
+      }
+    });
+  });
+
+  // 音频审核 (media_type: 1 = 音频)
+  if (audioResult) {
+    tasks.push(async () => {
+      const url = getAuditMediaUrlForFile(audioResult.audioPath);
+      try {
+        const result = await wechat.submitMediaContentCheck({
+          mediaUrl: url,
+          mediaType: 1,
+          openid,
+          scene: 1,
+          version: 2
+        });
+        if (result && result.trace_id) {
+          await addAuditBatchItem(batchId, result.trace_id);
+          return { success: true, traceId: result.trace_id, type: 'audio' };
+        }
+        return { success: false, type: 'audio', error: '无 trace_id' };
+      } catch (err) {
+        console.warn('音频审核提交失败:', err.message);
+        return { success: false, type: 'audio', error: err.message };
+      }
+    });
+  }
+
+  // 6. 并发提交（每次最多 5 个请求，避免触发频率限制）
+  const results = await runWithConcurrency(tasks, 5);
+
+  const successCount = results.filter((r) => r.status === 'fulfilled' && r.value && r.value.success).length;
+  console.log(`批量审核提交完成: ${successCount}/${totalItems} 项成功, frames=${frames.length}, audio=${audioResult ? 1 : 0} (batchId=${batchId})`);
+
+  return { batchId, totalItems, successCount };
 }
 
 function auditFileName(file) {
@@ -710,25 +822,22 @@ async function createConvertJob(req, res, file, validatedBody) {
     const metadata = validateConversion(body, file);
     const plannedS3Key = file.s3Key || buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
 
-    // 视频：先提交内容审核，提交成功后再上传到 MinIO；本地审核文件等微信回调后清理。
+    // 视频：抽帧 + 提取音频，批量提交微信异步内容审核
     let securityAudit = null;
     if (body.type === 'video' && !file.s3Key) {
-      const mediaUrl = getAuditMediaUrl(file);
-      console.log('提交微信安全审核 mediaUrl=', mediaUrl);
-      securityAudit = await wechat.submitMediaContentCheck({
-        mediaUrl,
-        mediaType: config.wx.videoMediaType,
-        openid: req.user.openid
-      });
-      console.log('微信安全审核提交结果', securityAudit);
-      // 存储 trace_id 以便后续回调匹配任务
-      if (securityAudit && securityAudit.trace_id) {
-        await storeAuditTrace(
-          securityAudit.trace_id,
+      console.log('开始批量提取视频帧和音频用于内容审核...');
+      try {
+        securityAudit = await submitVideoBatchAudit(
+          file,
+          req.user.openid,
+          body.startTime,
+          body.duration,
           req.user.id,
-          plannedS3Key,
-          auditFileName(file)
+          plannedS3Key
         );
+      } catch (auditErr) {
+        console.error('批量视频审核提交失败（继续转换）:', auditErr.message);
+        // 审核提交失败不阻塞转换流程
       }
     }
 
@@ -766,7 +875,8 @@ async function createConvertJob(req, res, file, validatedBody) {
       securityAudit
     });
 
-    const shouldRemoveUploadedFile = !(body.type === 'video' && securityAudit && securityAudit.trace_id && file.filename);
+    // 视频审核相关本地文件（原始视频、抽帧、音频）等待微信回调后由定时清理任务删除
+    const shouldRemoveUploadedFile = !(body.type === 'video' && securityAudit && securityAudit.batchId && file.filename);
     if (shouldRemoveUploadedFile) {
       removeLocalFile(file);
     }
@@ -901,25 +1011,43 @@ async function auditCallback(req, res, next) {
       return res.send('success');
     }
 
-    // 3. 查找关联的上传记录
-    const trace = await getAuditTrace(traceId);
-    if (!trace) {
+    // 3. 先尝试批量审核结果匹配（新的逐帧+音频批量审核）
+    const batchResult = await recordBatchResult(traceId, suggest);
+    if (batchResult) {
+      if (batchResult.allDone) {
+        console.log(`批量审核全部完成 batchId=${batchResult.batchId} userId=${batchResult.userId} ` +
+          `s3Key=${batchResult.s3Key} isRisky=${batchResult.isRisky}`);
+
+        if (batchResult.isRisky) {
+          console.warn(`批量审核不通过，删除 S3 文件 s3Key=${batchResult.s3Key}`);
+          try {
+            await storage.deleteFile(batchResult.s3Key);
+          } catch (err) {
+            console.error(`删除审核不通过文件失败: ${err.message}`);
+          }
+        }
+
+        // 批量审核完成，清理 batch 记录
+        await cleanupAuditBatch(batchResult.batchId);
+      }
+      // 无论是否 allDone，找到 batch 匹配就返回 success
       return res.send('success');
     }
 
-    const isRisky = suggest === 'risky' || suggest === 'review';
-
-    if (isRisky) {
-      console.warn(`视频内容审核不通过 traceId=${traceId} userId=${trace.userId} s3Key=${trace.s3Key}`);
-      try {
-        await storage.deleteFile(trace.s3Key);
-      } catch (err) {
-        console.error(`删除审核不通过文件失败: ${err.message}`);
+    // 4. 回退：旧版单 trace 审核（兼容）
+    const trace = await getAuditTrace(traceId);
+    if (trace) {
+      const isRisky = suggest === 'risky' || suggest === 'review';
+      if (isRisky) {
+        console.warn(`（旧版）视频内容审核不通过 traceId=${traceId} userId=${trace.userId} s3Key=${trace.s3Key}`);
+        try {
+          await storage.deleteFile(trace.s3Key);
+        } catch (err) {
+          console.error(`删除审核不通过文件失败: ${err.message}`);
+        }
       }
+      await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
     }
-
-    // 清理 Redis 记录；本地审核文件由 1 天保留期的临时文件清理任务删除。
-    await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
 
     return res.send('success');
   } catch (error) {
