@@ -29,7 +29,7 @@ module.exports = {
     appid: process.env.WX_APPID || '',
     secret: process.env.WX_SECRET || '',
     videoMediaType: Number(process.env.WECHAT_VIDEO_MEDIA_TYPE || 2),
-    callbackToken: process.env.WX_CALLBACK_TOKEN || ''
+    callbackToken: process.env.WX_MESSAGE_TOKEN || process.env.WX_CALLBACK_TOKEN || ''
   },
   publicBaseUrl: process.env.PUBLIC_BASE_URL || 'https://api.xiwei1993.xyz',
   exchangeRates: {

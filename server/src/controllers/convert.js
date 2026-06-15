@@ -15,6 +15,10 @@ const {
   createAuditMediaToken,
   verifyAuditMediaToken
 } = require('../utils/wechatContentSecurity');
+const {
+  AUDIT_JOB_TRACE_PREFIX,
+  assertCallbackTokenConfigured
+} = require('../utils/videoAudit');
 
 // Jobs are split into convert:document and convert:video queues.
 const IMAGE_MAX_SIZE = 10 * 1024 * 1024;
@@ -85,7 +89,7 @@ const conversionSchema = Joi.object({
   }),
   targetFormat: Joi.string().required(),
   startTime: Joi.number().min(0).default(0),
-  duration: Joi.number().min(0.1).max(60).default(5),
+  duration: Joi.number().min(0.1).max(10).default(5),
   width: Joi.number().integer().min(120).max(1920).default(480),
   fps: Joi.number().integer().min(1).max(30).default(12),
   pageSize: Joi.string().valid('default', 'a4', 'letter').default('default')
@@ -710,27 +714,8 @@ async function createConvertJob(req, res, file, validatedBody) {
     const metadata = validateConversion(body, file);
     const plannedS3Key = file.s3Key || buildUploadKey(req.user.id, metadata.originalName, metadata.sourceFormat);
 
-    // 视频：先提交内容审核，提交成功后再上传到 MinIO；本地审核文件等微信回调后清理。
+    // 视频：已禁用微信第三方二验审核，由 Worker 进行本地视频长度校验和快速转码
     let securityAudit = null;
-    if (body.type === 'video' && !file.s3Key) {
-      const mediaUrl = getAuditMediaUrl(file);
-      console.log('提交微信安全审核 mediaUrl=', mediaUrl);
-      securityAudit = await wechat.submitMediaContentCheck({
-        mediaUrl,
-        mediaType: config.wx.videoMediaType,
-        openid: req.user.openid
-      });
-      console.log('微信安全审核提交结果', securityAudit);
-      // 存储 trace_id 以便后续回调匹配任务
-      if (securityAudit && securityAudit.trace_id) {
-        await storeAuditTrace(
-          securityAudit.trace_id,
-          req.user.id,
-          plannedS3Key,
-          auditFileName(file)
-        );
-      }
-    }
 
     // WeChat 接受提交后先继续转换流程，最终审核结果通过异步回调处理。
     console.log('开始上传到 MinIO...');
@@ -745,6 +730,7 @@ async function createConvertJob(req, res, file, validatedBody) {
 
     const job = await queue.add({
       userId: req.user.id,
+      openid: req.user.openid,
       file: {
         s3Key,
         originalName: metadata.originalName,
@@ -859,6 +845,7 @@ async function auditCallback(req, res, next) {
     }
 
     const callbackToken = config.wx.callbackToken;
+    assertCallbackTokenConfigured(callbackToken);
     if (callbackToken) {
       const crypto = require('crypto');
       const sorted = [callbackToken, timestamp, nonce].sort().join('');
@@ -903,27 +890,34 @@ async function auditCallback(req, res, next) {
 
     // 3. 查找关联的上传记录
     const trace = await getAuditTrace(traceId);
-    if (!trace) {
-      return res.send('success');
-    }
-
-    const isRisky = suggest === 'risky' || suggest === 'review';
-
-    if (isRisky) {
-      console.warn(`视频内容审核不通过 traceId=${traceId} userId=${trace.userId} s3Key=${trace.s3Key}`);
-      try {
-        await storage.deleteFile(trace.s3Key);
-      } catch (err) {
-        console.error(`删除审核不通过文件失败: ${err.message}`);
+    if (trace) {
+      const isRisky = suggest === 'risky' || suggest === 'review';
+      if (isRisky) {
+        console.warn(`视频内容审核不通过 traceId=${traceId} userId=${trace.userId} s3Key=${trace.s3Key}`);
+        try {
+          await storage.deleteFile(trace.s3Key);
+        } catch (err) {
+          console.error(`删除审核不通过文件失败: ${err.message}`);
+        }
       }
+      // 清理 Redis 记录
+      await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
     }
 
-    // 清理 Redis 记录；本地审核文件由 1 天保留期的临时文件清理任务删除。
-    await redis.del(`${AUDIT_TRACE_PREFIX}${traceId}`);
+    // 新流程：更新 convertduck:audit:job:<jobId> 中的状态
+    const jobId = await redis.get(`${AUDIT_JOB_TRACE_PREFIX}${traceId}`);
+    if (jobId) {
+      console.log(`收到微信审核回调，更新任务状态 jobId=${jobId} traceId=${traceId} suggest=${suggest}`);
+      await redis.hset(`convertduck:audit:job:${jobId}`, traceId, suggest || 'risky');
+      await redis.del(`${AUDIT_JOB_TRACE_PREFIX}${traceId}`);
+    }
 
     return res.send('success');
   } catch (error) {
     console.error('审核回调处理失败:', error);
+    if (error.status) {
+      return res.status(error.status).send('Forbidden');
+    }
     // 始终返回 success 避免微信重复推送
     return res.send('success');
   }

@@ -11,8 +11,201 @@ const execFileAsync = promisify(execFile);
 // 确保输出目录存在。
 fs.mkdirSync(config.outputDir, { recursive: true });
 
+const Redis = require('ioredis');
+const storage = require('./storage');
+const wechat = require('./wechat');
+const {
+  auditJobKey,
+  auditJobTraceKey,
+  cleanupLocalFiles,
+  registerAuditTrace
+} = require('../utils/videoAudit');
+
+const redis = new Redis(config.redisUrl);
+const AUDIT_TTL_SECONDS = 1800;
+
+function getVideoDuration(inputPath) {
+  return new Promise((resolve, reject) => {
+    ffmpeg.ffprobe(inputPath, (err, metadata) => {
+      if (err) return reject(err);
+      const duration = metadata && metadata.format && metadata.format.duration;
+      resolve(Number(duration || 0));
+    });
+  });
+}
+
+function extractFrame(inputPath, time, outputPath) {
+  return new Promise((resolve, reject) => {
+    ffmpeg(inputPath)
+      .seekInput(time)
+      .frames(1)
+      .outputOptions(['-f', 'image2', '-vcodec', 'mjpeg'])
+      .save(outputPath)
+      .on('end', () => resolve(outputPath))
+      .on('error', reject);
+  });
+}
+
+function extractAudio(inputPath, duration, outputPath) {
+  return new Promise((resolve, reject) => {
+    ffmpeg(inputPath)
+      .duration(duration)
+      .noVideo()
+      .audioChannels(1)
+      .audioFrequency(16000)
+      .save(outputPath)
+      .on('end', () => resolve(outputPath))
+      .on('error', reject);
+  });
+}
+
 // 使用 FFmpeg 将视频转换为 GIF，支持裁剪时长、分辨率和帧率参数。
-function videoToGif(inputPath, options, onProgress) {
+async function videoToGif(inputPath, options, onProgress) {
+  const duration = await getVideoDuration(inputPath).catch((err) => {
+    throw new Error(`无法读取视频属性: ${err.message}`);
+  });
+
+  if (duration > 10) {
+    throw new Error('视频时长不能超过10秒');
+  }
+
+  const jobId = options.jobId || uuidv4();
+  const openid = options.openid;
+
+  if (!openid) {
+    throw new Error('缺少用户凭证，无法进行安全合规检测');
+  }
+
+  const frame1Key = `audit/${jobId}/frame1.jpg`;
+  const frame2Key = `audit/${jobId}/frame2.jpg`;
+  const audioKey = `audit/${jobId}/audio.mp3`;
+  const auditJobRedisKey = auditJobKey(jobId);
+  const traceIds = [];
+  const frame1Path = path.join(config.outputDir, `audit-f1-${jobId}.jpg`);
+  const frame2Path = path.join(config.outputDir, `audit-f2-${jobId}.jpg`);
+  const audioPath = path.join(config.outputDir, `audit-a-${jobId}.mp3`);
+
+  try {
+    // 提取帧 1 (30%)
+    await extractFrame(inputPath, Math.min(duration * 0.3, duration), frame1Path);
+    // 提取帧 2 (70%)
+    await extractFrame(inputPath, Math.min(duration * 0.7, duration), frame2Path);
+
+    // 提取音频
+    let hasAudio = true;
+    await extractAudio(inputPath, duration, audioPath).catch((err) => {
+      hasAudio = false;
+      console.log('Video has no audio track, skipping audio audit:', err.message);
+    });
+
+    // 上传到 MinIO
+    await storage.uploadLocalFile(frame1Key, frame1Path, 'image/jpeg');
+    await storage.uploadLocalFile(frame2Key, frame2Path, 'image/jpeg');
+    if (hasAudio) {
+      await storage.uploadLocalFile(audioKey, audioPath, 'audio/mp3');
+    }
+
+    // 立即清理本地临时文件
+    try { fs.unlinkSync(frame1Path); } catch (e) {}
+    try { fs.unlinkSync(frame2Path); } catch (e) {}
+    try { fs.unlinkSync(audioPath); } catch (e) {}
+
+    // 生成微信可以访问的预签名下载链接
+    const frame1Url = await storage.getPresignedDownloadUrl(frame1Key, 1800);
+    const frame2Url = await storage.getPresignedDownloadUrl(frame2Key, 1800);
+    const audioUrl = hasAudio ? await storage.getPresignedDownloadUrl(audioKey, 1800) : null;
+
+    // 提交到微信安全内容审核
+    const res1 = await wechat.submitMediaContentCheck({
+      mediaUrl: frame1Url,
+      mediaType: 2, // 图片
+      openid
+    });
+    if (res1 && res1.trace_id) {
+      traceIds.push(res1.trace_id);
+      await registerAuditTrace(redis, { traceId: res1.trace_id, jobId, ttlSeconds: AUDIT_TTL_SECONDS });
+    }
+
+    const res2 = await wechat.submitMediaContentCheck({
+      mediaUrl: frame2Url,
+      mediaType: 2, // 图片
+      openid
+    });
+    if (res2 && res2.trace_id) {
+      traceIds.push(res2.trace_id);
+      await registerAuditTrace(redis, { traceId: res2.trace_id, jobId, ttlSeconds: AUDIT_TTL_SECONDS });
+    }
+
+    if (hasAudio && audioUrl) {
+      const resAudio = await wechat.submitMediaContentCheck({
+        mediaUrl: audioUrl,
+        mediaType: 1, // 音频
+        openid
+      });
+      if (resAudio && resAudio.trace_id) {
+        traceIds.push(resAudio.trace_id);
+        await registerAuditTrace(redis, { traceId: resAudio.trace_id, jobId, ttlSeconds: AUDIT_TTL_SECONDS });
+      }
+    }
+
+    if (traceIds.length === 0) {
+      throw new Error('内容安全审核服务提交失败，请稍后重试');
+    }
+
+    await redis.expire(auditJobRedisKey, AUDIT_TTL_SECONDS);
+
+    // 轮询等待结果
+    let checkPassed = false;
+    const startTimeLimit = Date.now();
+    const timeoutMs = 60 * 1000; // 60秒超时
+
+    while (Date.now() - startTimeLimit < timeoutMs) {
+      const statuses = await redis.hgetall(auditJobRedisKey);
+      let allPassed = true;
+      let hasViolation = false;
+      let violationDetail = '';
+
+      for (const traceId of traceIds) {
+        const status = statuses[traceId];
+        if (status === 'risky' || status === 'review') {
+          hasViolation = true;
+          violationDetail = `检测到违规内容 (${status})`;
+          break;
+        }
+        if (status !== 'pass') {
+          allPassed = false;
+        }
+      }
+
+      if (hasViolation) {
+        throw new Error(`视频安全审核未通过：${violationDetail}`);
+      }
+
+      if (allPassed) {
+        checkPassed = true;
+        break;
+      }
+
+      await new Promise(r => setTimeout(r, 2000));
+    }
+
+    if (!checkPassed) {
+      throw new Error('内容安全审核超时，请稍后重试');
+    }
+
+  } finally {
+    // 清理 MinIO 文件和 Redis 映射
+    for (const key of [frame1Key, frame2Key, audioKey]) {
+      try { await storage.deleteFile(key); } catch (e) {}
+    }
+    for (const traceId of traceIds) {
+      try { await redis.del(auditJobTraceKey(traceId)); } catch (e) {}
+    }
+    try { await redis.del(auditJobRedisKey); } catch (e) {}
+    cleanupLocalFiles(fs, [frame1Path, frame2Path, audioPath]);
+  }
+
+  // 开始转码
   const fileName = `${uuidv4()}.gif`;
   const outputPath = path.join(config.outputDir, fileName);
   const width = Number(options.width || 480);

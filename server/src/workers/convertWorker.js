@@ -131,7 +131,12 @@ async function convertByType(job, inputPath) {
   const { type, operation } = job.data.options;
 
   if (type === 'video') {
-    return converter.videoToGif(inputPath, job.data.options, async (progress) => {
+    const videoOptions = {
+      ...job.data.options,
+      jobId: job.id,
+      openid: job.data.openid
+    };
+    return converter.videoToGif(inputPath, videoOptions, async (progress) => {
       await job.progress(Math.max(5, Math.min(progress, 95)));
     });
   }
