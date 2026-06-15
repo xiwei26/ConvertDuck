@@ -1,0 +1,88 @@
+{
+  "name": "image-convert",
+  "version": "1.0.0",
+  "description": "图片格式互转能力，支持 PNG/JPG/WEBP 之间的格式转换，可调节输出质量",
+  "interfaces": [
+    {
+      "name": "convertImage",
+      "description": "将图片从一种格式转换为另一种格式。支持 PNG↔JPG↔WEBP 互转，可指定输出质量。",
+      "params": {
+        "type": "object",
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "本地图片临时路径"
+          },
+          "targetFormat": {
+            "type": "string",
+            "enum": ["png", "jpg", "jpeg", "webp"],
+            "description": "目标图片格式"
+          },
+          "quality": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "输出质量（0-100），默认 90"
+          }
+        },
+        "required": ["filePath", "targetFormat"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "resultPath": { "type": "string", "description": "转换后的图片临时路径" },
+          "sourceFormat": { "type": "string", "description": "源格式" },
+          "targetFormat": { "type": "string", "description": "目标格式" },
+          "quality": { "type": "number", "description": "实际使用的质量" },
+          "error": { "type": "string", "description": "失败原因" }
+        }
+      }
+    },
+    {
+      "name": "getSupportedImageFormats",
+      "description": "获取图片转换支持的格式列表及转换关系",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sourceFormat": {
+            "type": "string",
+            "enum": ["png", "jpg", "jpeg", "webp"],
+            "description": "可选：查询指定源格式可转换的目标格式"
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "format": { "type": "string" },
+                "label": { "type": "string" },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "format": { "type": "string" },
+                      "label": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "formats": {
+    "png":  { "label": "PNG",  "targets": [{ "format": "jpg", "label": "JPG" }, { "format": "webp", "label": "WEBP" }] },
+    "jpg":  { "label": "JPG",  "targets": [{ "format": "png", "label": "PNG" }, { "format": "webp", "label": "WEBP" }] },
+    "jpeg": { "label": "JPEG", "targets": [{ "format": "png", "label": "PNG" }, { "format": "webp", "label": "WEBP" }] },
+    "webp": { "label": "WEBP", "targets": [{ "format": "png", "label": "PNG" }, { "format": "jpg", "label": "JPG" }] }
+  }
+}

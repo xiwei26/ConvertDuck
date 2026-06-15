@@ -1,0 +1,21 @@
+<view class="pdf-result-card">
+  <!-- 成功状态 -->
+  <view wx:if="{{!showError && displayTitle}}" class="result-success">
+    <view class="result-icon">📑</view>
+    <view class="result-content">
+      <view class="result-title">{{displayTitle}}</view>
+      <view class="result-text">{{displayText}}</view>
+    </view>
+  </view>
+
+  <!-- 错误状态 -->
+  <view wx:if="{{showError}}" class="result-error">
+    <view class="error-icon">⚠️</view>
+    <view class="error-text">{{errorMsg}}</view>
+  </view>
+
+  <!-- 空状态 -->
+  <view wx:if="{{!displayTitle && !showError}}" class="result-empty">
+    <view class="empty-text">请选择 PDF 操作</view>
+  </view>
+</view>

@@ -1,0 +1,91 @@
+{
+  "name": "pdf-tools",
+  "version": "1.0.0",
+  "description": "PDF 专项处理能力，支持 PDF 分页提取和多 PDF 文件合并",
+  "interfaces": [
+    {
+      "name": "splitPdf",
+      "description": "从 PDF 文件中按页码范围提取指定页面，生成新的 PDF。页码范围格式如 '1-3, 5, 8-10'，页码从 1 开始。",
+      "params": {
+        "type": "object",
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "本地文件临时路径"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "PDF 文件名"
+          },
+          "fileSize": {
+            "type": "number",
+            "description": "文件大小（字节）"
+          },
+          "pages": {
+            "type": "string",
+            "description": "页码范围，如 '1-3, 5, 8-10'，页码从 1 开始，多项用逗号分隔"
+          }
+        },
+        "required": ["filePath", "fileName", "fileSize", "pages"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "taskId": { "type": "string", "description": "任务ID" },
+          "downloadUrl": { "type": "string", "description": "结果文件下载地址" },
+          "pages": { "type": "string", "description": "提取的页码范围" },
+          "status": { "type": "string", "enum": ["completed", "failed"] },
+          "error": { "type": "string", "description": "失败原因" }
+        }
+      }
+    },
+    {
+      "name": "mergePdf",
+      "description": "将多个 PDF 文件按顺序合并为一个 PDF。合并后的文件将包含所有原始 PDF 的页面内容。",
+      "params": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "description": "要合并的 PDF 文件列表",
+            "minItems": 2,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "filePath": { "type": "string", "description": "本地文件路径" },
+                "fileName": { "type": "string", "description": "文件名" },
+                "fileSize": { "type": "number", "description": "文件大小（字节）" }
+              },
+              "required": ["filePath", "fileName", "fileSize"]
+            }
+          },
+          "outputName": {
+            "type": "string",
+            "description": "输出的合并文件名"
+          }
+        },
+        "required": ["files"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean" },
+          "taskId": { "type": "string", "description": "任务ID" },
+          "downloadUrl": { "type": "string", "description": "合并后的文件下载地址" },
+          "mergedCount": { "type": "number", "description": "合并的文件数量" },
+          "status": { "type": "string", "enum": ["completed", "failed"] },
+          "error": { "type": "string", "description": "失败原因" }
+        }
+      }
+    }
+  ],
+  "limits": {
+    "maxFileSize": 20971520,
+    "maxFileSizeText": "20MB",
+    "mergeMaxTotalSize": 104857600,
+    "mergeMaxTotalSizeText": "100MB",
+    "mergeMaxFiles": 10
+  }
+}

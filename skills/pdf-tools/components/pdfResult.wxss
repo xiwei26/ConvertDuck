@@ -1,0 +1,62 @@
+.pdf-result-card {
+  padding: 24rpx 32rpx;
+  border-radius: 16rpx;
+  background: #E3F2FD;
+  min-height: 80rpx;
+}
+
+.result-success {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+}
+
+.result-icon {
+  font-size: 36rpx;
+  flex-shrink: 0;
+}
+
+.result-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.result-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1565C0;
+}
+
+.result-text {
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.5;
+}
+
+.result-error {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.error-icon {
+  font-size: 28rpx;
+}
+
+.error-text {
+  font-size: 28rpx;
+  color: #E57373;
+}
+
+.result-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 80rpx;
+}
+
+.empty-text {
+  font-size: 26rpx;
+  color: #999;
+}

@@ -1,0 +1,166 @@
+{
+  "name": "unit-convert",
+  "version": "1.0.0",
+  "description": "多类别单位换算能力，支持长度、重量、温度、面积、汇率、时区、速度、数据存储共 8 种换算类别",
+  "interfaces": [
+    {
+      "name": "convertUnit",
+      "description": "将一个数值从源单位换算为目标单位。支持长度、重量、温度、面积、汇率、速度、数据存储的数值换算，也支持时区时间查看。",
+      "params": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "换算类别",
+            "enum": ["length", "weight", "temperature", "area", "currency", "timezone", "speed", "data"]
+          },
+          "value": {
+            "type": "number",
+            "description": "待换算的数值，时区类别可不传"
+          },
+          "fromUnit": {
+            "type": "string",
+            "description": "源单位标识，如 mm/cm/m/km/inch/foot/yard/mile 等，详见各类别支持的单位列表"
+          },
+          "toUnit": {
+            "type": "string",
+            "description": "目标单位标识，同 fromUnit 的取值范围"
+          }
+        },
+        "required": ["category", "fromUnit", "toUnit"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "是否换算成功"
+          },
+          "result": {
+            "type": "number",
+            "description": "换算结果数值"
+          },
+          "formatted": {
+            "type": "string",
+            "description": "格式化后的结果文本"
+          },
+          "fromLabel": {
+            "type": "string",
+            "description": "源单位中文标签"
+          },
+          "toLabel": {
+            "type": "string",
+            "description": "目标单位中文标签"
+          },
+          "formula": {
+            "type": "string",
+            "description": "换算公式的可读文本"
+          }
+        }
+      }
+    },
+    {
+      "name": "getSupportedUnits",
+      "description": "获取指定换算类别下支持的所有单位列表",
+      "params": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "换算类别",
+            "enum": ["length", "weight", "temperature", "area", "currency", "timezone", "speed", "data"]
+          }
+        },
+        "required": ["category"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "换算类别"
+          },
+          "label": {
+            "type": "string",
+            "description": "类别中文名称"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": { "type": "string", "description": "单位标识" },
+                "label": { "type": "string", "description": "单位中文名称" }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "supportedUnits": {
+    "length": [
+      { "key": "mm", "label": "毫米", "factor": 0.001 },
+      { "key": "cm", "label": "厘米", "factor": 0.01 },
+      { "key": "m", "label": "米", "factor": 1 },
+      { "key": "km", "label": "千米", "factor": 1000 },
+      { "key": "inch", "label": "英寸", "factor": 0.0254 },
+      { "key": "foot", "label": "英尺", "factor": 0.3048 },
+      { "key": "yard", "label": "码", "factor": 0.9144 },
+      { "key": "mile", "label": "英里", "factor": 1609.344 }
+    ],
+    "weight": [
+      { "key": "mg", "label": "毫克", "factor": 0.000001 },
+      { "key": "g", "label": "克", "factor": 0.001 },
+      { "key": "kg", "label": "千克", "factor": 1 },
+      { "key": "t", "label": "吨", "factor": 1000 },
+      { "key": "oz", "label": "盎司", "factor": 0.028349523125 },
+      { "key": "lb", "label": "磅", "factor": 0.45359237 }
+    ],
+    "temperature": [
+      { "key": "celsius", "label": "摄氏度(°C)" },
+      { "key": "fahrenheit", "label": "华氏度(°F)" },
+      { "key": "kelvin", "label": "开尔文(K)" }
+    ],
+    "area": [
+      { "key": "mm2", "label": "平方毫米", "factor": 0.000001 },
+      { "key": "cm2", "label": "平方厘米", "factor": 0.0001 },
+      { "key": "m2", "label": "平方米", "factor": 1 },
+      { "key": "ha", "label": "公顷", "factor": 10000 },
+      { "key": "km2", "label": "平方千米", "factor": 1000000 },
+      { "key": "mu", "label": "亩", "factor": 666.6666667 },
+      { "key": "acre", "label": "英亩", "factor": 4046.8564224 }
+    ],
+    "currency": [
+      { "key": "CNY", "label": "人民币" },
+      { "key": "USD", "label": "美元" },
+      { "key": "EUR", "label": "欧元" },
+      { "key": "JPY", "label": "日元" },
+      { "key": "GBP", "label": "英镑" },
+      { "key": "KRW", "label": "韩元" }
+    ],
+    "timezone": [
+      { "key": "UTC-8", "label": "太平洋时间(UTC-8)", "offset": -8 },
+      { "key": "UTC-5", "label": "东部时间(UTC-5)", "offset": -5 },
+      { "key": "UTC+0", "label": "伦敦时间(UTC+0)", "offset": 0 },
+      { "key": "UTC+1", "label": "巴黎时间(UTC+1)", "offset": 1 },
+      { "key": "UTC+8", "label": "北京时间(UTC+8)", "offset": 8 },
+      { "key": "UTC+9", "label": "东京时间(UTC+9)", "offset": 9 },
+      { "key": "UTC+10", "label": "悉尼时间(UTC+10)", "offset": 10 }
+    ],
+    "speed": [
+      { "key": "ms", "label": "m/s", "factor": 1 },
+      { "key": "kmh", "label": "km/h", "factor": 0.2777777778 },
+      { "key": "mph", "label": "mph", "factor": 0.44704 },
+      { "key": "knot", "label": "节", "factor": 0.5144444444 }
+    ],
+    "data": [
+      { "key": "B", "label": "B", "factor": 1 },
+      { "key": "KB", "label": "KB", "factor": 1024 },
+      { "key": "MB", "label": "MB", "factor": 1048576 },
+      { "key": "GB", "label": "GB", "factor": 1073741824 },
+      { "key": "TB", "label": "TB", "factor": 1099511627776 },
+      { "key": "PB", "label": "PB", "factor": 1125899906842624 }
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+.unit-result-card {
+  padding: 24rpx 32rpx;
+  border-radius: 16rpx;
+  background: #FFF8E1;
+  min-height: 80rpx;
+}
+
+/* ========== 成功状态 ========== */
+.result-success {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.result-value {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #333;
+  line-height: 1.5;
+}
+
+/* ========== 错误状态 ========== */
+.result-error {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.error-icon {
+  font-size: 28rpx;
+}
+
+.error-text {
+  font-size: 28rpx;
+  color: #E57373;
+}
+
+/* ========== 空状态 ========== */
+.result-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 80rpx;
+}
+
+.empty-text {
+  font-size: 26rpx;
+  color: #999;
+}

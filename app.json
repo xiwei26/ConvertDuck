@@ -70,5 +70,13 @@
   "renderer": "webview",
   "componentFramework": "glass-easel",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "ai": {
+    "skills": [
+      "skills/unit-convert",
+      "skills/image-convert",
+      "skills/document-convert",
+      "skills/pdf-tools"
+    ]
+  }
 }

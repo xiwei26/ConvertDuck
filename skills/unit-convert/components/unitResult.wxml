@@ -1,0 +1,17 @@
+<view class="unit-result-card">
+  <!-- 成功状态 -->
+  <view wx:if="{{!showError && displayResult}}" class="result-success">
+    <view class="result-value">{{displayResult}}</view>
+  </view>
+
+  <!-- 错误状态 -->
+  <view wx:if="{{showError}}" class="result-error">
+    <view class="error-icon">⚠️</view>
+    <view class="error-text">{{errorMsg}}</view>
+  </view>
+
+  <!-- 空状态 -->
+  <view wx:if="{{!displayResult && !showError}}" class="result-empty">
+    <view class="empty-text">请输入换算参数</view>
+  </view>
+</view>

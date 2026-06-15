@@ -1,0 +1,122 @@
+{
+  "name": "document-convert",
+  "version": "1.0.0",
+  "description": "文档格式互转能力，支持 PDF/Word/Excel/PPT/图片之间的格式转换",
+  "interfaces": [
+    {
+      "name": "convertDocument",
+      "description": "将文档从源格式转换为目标格式。支持 PDF→Word、PDF→图片、图片→PDF、Office 文档→PDF 等转换。",
+      "params": {
+        "type": "object",
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "本地文件临时路径"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "文件名（含扩展名）"
+          },
+          "fileSize": {
+            "type": "number",
+            "description": "文件大小（字节）"
+          },
+          "sourceFormat": {
+            "type": "string",
+            "enum": ["pdf", "png", "jpg", "jpeg", "doc", "docx", "xls", "xlsx", "ppt", "pptx"],
+            "description": "源文件格式"
+          },
+          "targetFormat": {
+            "type": "string",
+            "enum": ["pdf", "docx", "png", "jpg"],
+            "description": "目标格式"
+          },
+          "pageSize": {
+            "type": "string",
+            "enum": ["default", "a4", "letter"],
+            "description": "页面尺寸（默认 default）"
+          }
+        },
+        "required": ["filePath", "fileName", "fileSize", "sourceFormat", "targetFormat"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "是否转换成功"
+          },
+          "taskId": {
+            "type": "string",
+            "description": "任务ID"
+          },
+          "downloadUrl": {
+            "type": "string",
+            "description": "结果文件下载地址"
+          },
+          "sourceFormat": {
+            "type": "string",
+            "description": "源格式"
+          },
+          "targetFormat": {
+            "type": "string",
+            "description": "目标格式"
+          },
+          "status": {
+            "type": "string",
+            "description": "任务状态",
+            "enum": ["uploading", "processing", "completed", "failed"]
+          }
+        }
+      }
+    },
+    {
+      "name": "getConversionOptions",
+      "description": "查询指定格式的文件可以转换成哪些目标格式",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sourceFormat": {
+            "type": "string",
+            "enum": ["pdf", "png", "jpg", "jpeg", "doc", "docx", "xls", "xlsx", "ppt", "pptx"],
+            "description": "源文件格式"
+          }
+        },
+        "required": ["sourceFormat"]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "sourceFormat": { "type": "string" },
+          "sourceLabel": { "type": "string" },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "format": { "type": "string" },
+                "label": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "conversionMap": {
+    "pdf":    { "label": "PDF",  "targets": [{ "format": "docx", "label": "Word" }, { "format": "png", "label": "PNG 图片" }, { "format": "jpg", "label": "JPG 图片" }] },
+    "png":    { "label": "PNG 图片", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "jpg":    { "label": "JPG 图片", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "jpeg":   { "label": "JPEG 图片", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "doc":    { "label": "Word(doc)", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "docx":   { "label": "Word(docx)", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "xls":    { "label": "Excel(xls)", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "xlsx":   { "label": "Excel(xlsx)", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "ppt":    { "label": "PPT(ppt)", "targets": [{ "format": "pdf", "label": "PDF" }] },
+    "pptx":   { "label": "PPT(pptx)", "targets": [{ "format": "pdf", "label": "PDF" }] }
+  },
+  "limits": {
+    "maxFileSize": 20971520,
+    "maxFileSizeText": "20MB"
+  }
+}

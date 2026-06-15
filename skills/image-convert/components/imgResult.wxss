@@ -1,0 +1,49 @@
+.img-result-card {
+  padding: 24rpx 32rpx;
+  border-radius: 16rpx;
+  background: #FFF3E0;
+  min-height: 80rpx;
+}
+
+.result-success {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.result-icon {
+  font-size: 36rpx;
+}
+
+.result-text {
+  font-size: 28rpx;
+  color: #E65100;
+  line-height: 1.5;
+}
+
+.result-error {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.error-icon {
+  font-size: 28rpx;
+}
+
+.error-text {
+  font-size: 28rpx;
+  color: #E57373;
+}
+
+.result-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 80rpx;
+}
+
+.empty-text {
+  font-size: 26rpx;
+  color: #999;
+}

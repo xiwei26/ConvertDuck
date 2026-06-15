@@ -1,0 +1,18 @@
+<view class="img-result-card">
+  <!-- 成功状态 -->
+  <view wx:if="{{!showError && displayText}}" class="result-success">
+    <view class="result-icon">🖼️</view>
+    <view class="result-text">{{displayText}}</view>
+  </view>
+
+  <!-- 错误状态 -->
+  <view wx:if="{{showError}}" class="result-error">
+    <view class="error-icon">⚠️</view>
+    <view class="error-text">{{errorMsg}}</view>
+  </view>
+
+  <!-- 空状态 -->
+  <view wx:if="{{!displayText && !showError}}" class="result-empty">
+    <view class="empty-text">请选择要转换的图片</view>
+  </view>
+</view>
