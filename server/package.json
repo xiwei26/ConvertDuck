@@ -7,6 +7,7 @@
     "start": "node src/app.js",
     "dev": "node src/app.js",
     "worker": "node src/workers/convertWorker.js",
+    "check:backend": "node src/scripts/checkBackend.js",
     "migrate": "knex migrate:latest"
   },
   "dependencies": {

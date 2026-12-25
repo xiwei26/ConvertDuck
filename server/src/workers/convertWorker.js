@@ -212,9 +212,8 @@ async function handleConvertJob(job) {
 
 function startQueueProcessor(role) {
   const queue = queues[role];
-  if (!queue) {
-    console.warn(`未知 Worker 角色，已忽略: ${role}`);
-    return;
+  if (!Object.hasOwn(queues, role)) {
+    throw new Error('WORKER_ROLES 只支持 document 和 video');
   }
 
   queue.process(1, handleConvertJob);
@@ -228,6 +227,23 @@ function startQueueProcessor(role) {
 }
 
 config.workerRoles.forEach(startQueueProcessor);
+
+// 单机更新时先停止取新任务，等正在转换的文件写回存储，再释放连接。
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  try {
+    await Promise.all(Object.values(queues).map((queue) => queue.close()));
+    await Promise.all([redis.quit(), knex.destroy()]);
+  } catch {
+    console.error('Worker 关闭失败，请检查队列和数据库连接');
+    process.exitCode = 1;
+  }
+}
+
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
 
 console.log('转换鸭转换 Worker 已启动', {
   ...workerIdentity,

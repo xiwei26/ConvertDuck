@@ -1,42 +1,21 @@
 ﻿# 转换鸭 (ConvertDuck)
 
-转换鸭（ConvertDuck）是一款微信小程序，提供轻量级文件格式转换和常用工具服务。它致力于提供“快速、免费、好用”的日常办公体验，目前首页主入口包含图片转换和单位转换，文档、音频等能力逐步上线中。
+转换鸭（ConvertDuck）是一款微信小程序，提供文档转换、PDF 分页与合并、图片转换和单位换算。全部后端服务可在一台服务器上运行。已有部署请先看[单机迁移步骤](docs/backend-deployment.md#已有服务器原地迁移)。
 
 ## 🚀 核心特性
 
-- **高效图片转换**：利用 WebAssembly (WASM) 技术，在小程序前端实现 PNG/JPG/WEBP 格式互转及压缩，无需上传服务器，秒级出结果。
+- **文档与 PDF** 支持 Office 文档及图片转 PDF、PDF 提取文字生成 Word、PDF 首页转图片、提取指定页和合并文件。
+- **图片转换** 将图片上传检测，通过后在小程序端用 Canvas 导出。
 - **单位转换**：支持长度、重量、温度、面积、汇率、时区、速度和数据存储等常见单位换算。
 - **视频转 GIF**：后端已保留 MP4 视频转 GIF 能力，当前不作为首页主入口展示。
 - **即用即走**：无需下载安装桌面软件，通过微信小程序即可完成日常办公转换需求。
-- **转换历史**：自动记录最近的转换任务，方便随时找回。
+- **转换历史** 可查看服务端最近 10 条转换记录。
 
 ## 🏗️ 系统架构
 
-项目采用前后端分离架构：
+原生微信小程序通过两个 HTTPS 域名访问同一台服务器。Nginx 将 API 请求转给本机 Express，将文件请求转给本机 MinIO。文档和 PDF 使用预签名地址直传，API 验证用户和文件归属后创建任务。
 
-- **前端层 (微信小程序)**：
-  - 负责 UI 交互和轻量级转换任务（WASM）。
-  - 使用 原生小程序框架 + Skyline 渲染器。
-- **后端层 (Node.js)**：
-  - 处理登录、用户、转换任务、转换历史和文件下载接口。
-  - 技术栈：Express + FFmpeg + Bull (任务队列) + Redis。
-- **存储层**：
-  - MySQL/PostgreSQL 存储用户信息和转换记录。
-  - Redis 负责会话管理和队列。
-  - 服务器本地磁盘临时存储转换文件。
-
-## 🛠️ 技术选型
-
-### 前端
-- **框架**：原生微信小程序 (Skyline)
-- **UI 组件**：WeUI / Vant Weapp
-- **转换引擎**：WebAssembly (libwebp/libjpeg)
-
-### 后端
-- **框架**：Node.js (Express)
-- **转换引擎**：FFmpeg (fluent-ffmpeg)
-- **任务队列**：Bull + Redis
-- **数据库**：MySQL / PostgreSQL + Knex.js
+API 和 Worker 分开运行。Worker 从本机 Redis 的两个 Bull 队列读取任务，用 LibreOffice、Poppler、pdf-lib 或 FFmpeg 转换，结果存回 MinIO。MySQL 保存用户和转换记录。
 
 ## 📁 目录结构
 
@@ -46,7 +25,9 @@
 ├── pages/               # 小程序页面
 │   ├── index/           # 首页（功能入口）
 │   ├── convert-image/   # 图片转换
-│   ├── convert-video/   # 视频转 GIF（当前首页隐藏）
+│   ├── convert-document/ # 文档转换
+│   ├── pdf-tools/       # PDF 分页与合并
+│   ├── convert-video/   # 视频转 GIF（当前首页未启用）
 │   ├── unit-convert/    # 单位转换
 │   ├── history/         # 转换历史
 │   └── profile/         # 个人中心
@@ -58,7 +39,8 @@
 │   │   ├── routes/      # 路由定义
 │   │   ├── services/    # 业务逻辑
 │   │   └── workers/     # 异步转换任务
-│   └── knexfile.js      # 数据库配置
+│   ├── ecosystem.config.js # 单机 PM2 进程配置
+│   └── knexfile.js      # 数据库迁移配置
 ├── utils/               # 小程序工具类
 └── README.md
 ```
@@ -72,16 +54,14 @@
 
 ### 2. 包体积策略
 - 主包仅保留首页、用户中心、结果页、公共组件和公共工具。
-- 图片转换、单位转换、历史记录和视频转 GIF 页面通过 `app.json` 的 `subPackages` 分包加载。
+- 文档转换、PDF 工具、图片转换、单位转换、历史记录和视频转 GIF 页面通过 `app.json` 的 `subPackages` 分包加载。
 - `project.config.json` 的 `packOptions.ignore` 会在上传时排除 `server/`、`docs/`、`tests/`、`assets/`、`.superpowers/`、`.cloudbase/`、`README.md` 和 `AGENTS.md`。
 - `assets/` 下的大图当前没有被小程序页面引用；如后续要在小程序内使用图片，请放入实际页面需要的轻量资源，或使用 CDN/远程 HTTPS 资源。
 
 ### 3. 后端服务
-1. 进入 `server` 目录：`cd server`
-2. 安装依赖：`npm install`
-3. 配置环境变量：复制 `.env.example` 为 `.env` 并填写相关配置（数据库、Redis 等）。
-4. 运行数据库迁移：`npx knex migrate:latest`
-5. 启动服务：`npm run dev`
+按[单机部署指南](docs/backend-deployment.md)准备本机 MySQL、Redis、MinIO、转换工具和 `server/.env`。已有配置请保留原凭据和数据，核对所有服务的地址。
+
+在 `server/` 中执行 `npm ci` 和 `npm run migrate`。生产环境使用 `pm2 startOrReload ecosystem.config.js --update-env` 同时管理两个进程。本地调试可分别运行 `npm start` 和 `npm run worker`。最后执行 `npm run check:backend` 核对单机服务与两个队列。
 
 ## 📅 迭代计划
 

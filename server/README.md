@@ -1,81 +1,59 @@
 # 转换鸭后端服务
 
-这是 ConvertDuck / 转换鸭的小程序后端服务，提供微信登录、用户信息、转换任务、转换历史和文件下载接口。
+在一台服务器上运行两个 Node.js 进程。API 负责微信登录、用户信息、文件授权和任务管理。Worker 从本机 Redis 消费文档和视频任务，读写本机对象存储，并将历史记录写入 MySQL。
+
+**已有服务器先看[原地迁移](../docs/backend-deployment.md#已有服务器原地迁移)**。保留数据库、队列、存储卷和原有凭据。将旧内网地址改为回环地址，删除 Nginx 中指向已下线服务器的转发。完整安装流程见[单机部署指南](../docs/backend-deployment.md)。
 
 ## 环境要求
 
-- Node.js 18+，推荐 Node.js 20 LTS
-- MySQL 8+
-- Redis 6+
-- FFmpeg
+- Node.js 24、npm
+- MySQL、Redis、MinIO 或兼容 S3 的本机对象存储
+- LibreOffice、Poppler、中文字体和 FFmpeg
+- 生产环境使用 Nginx 和 PM2
 
 ## 本地启动
 
-安装依赖：
+在仓库根目录执行以下命令。仅在首次配置时，从模板创建 `server/.env` 并填写本机连接信息及凭据。
 
 ```bash
 cd server
 npm install
+test -f .env || install -m 600 .env.example .env
 ```
 
-创建 `server/.env`：
+| 配置 | 单机用途 |
+| --- | --- |
+| `API_HOST` 和 `PORT` | 默认监听 `127.0.0.1:3000`，由同机 Nginx 转发 |
+| `DB_HOST`、`DB_PORT` 和 `REDIS_URL` | API、Worker 和迁移使用本机数据库，两个进程连接相同 Redis 库 |
+| `S3_ENDPOINT` | 内部读写默认走 `http://127.0.0.1:9000`，如设置 `S3_INTERNAL_ENDPOINT` 则优先使用该值 |
+| `S3_PUBLIC_URL` | 签发小程序用的文件地址，生产值为 `https://files.xiwei1993.xyz` |
+| `PUBLIC_BASE_URL` | 微信拉取审核文件时使用的 API 地址，生产值为 `https://api.xiwei1993.xyz` |
+| `WORKER_ROLES` | 使用 `document,video`，缺省或留空也会处理两类任务。每类任务并发数为 1 |
 
-```env
-NODE_ENV=development
-PORT=3000
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=
-DB_NAME=convertduck
-REDIS_URL=redis://localhost:6379
-JWT_SECRET=your-jwt-secret-here
-WX_APPID=your-wx-appid
-WX_SECRET=your-wx-secret
-PUBLIC_BASE_URL=https://api.xiwei1993.xyz
-WECHAT_VIDEO_MEDIA_TYPE=2
-EXCHANGE_RATE_API_URL=https://api.frankfurter.dev/v2/rates
-EXCHANGE_RATE_CACHE_TTL_MS=21600000
-```
-
-`PUBLIC_BASE_URL` 必须是微信服务器可以访问的 HTTPS 域名，用于 `/wxa/media_check_async` 拉取待检测的视频文件。
-
-创建数据库：
-
-```sql
-CREATE DATABASE convertduck CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-执行数据库迁移：
+在本机创建数据库和私有存储桶后，执行迁移并启动 API。
 
 ```bash
 npm run migrate
-```
-
-启动 API 服务：
-
-```bash
 npm start
 ```
 
-启动转换 Worker：
+另开终端，在同一个 `server/` 目录运行转换进程。
 
 ```bash
 npm run worker
 ```
 
-健康检查：
+## 生产启动与检查
+
+生产环境完成迁移后，在 `server/` 执行以下命令。PM2 管理两个进程，避免与手动启动的进程重复运行。
 
 ```bash
+pm2 startOrReload ecosystem.config.js --update-env
 curl http://127.0.0.1:3000/health
+npm run check:backend
 ```
 
-## 部署教程
-
-后端部署教程见：
-
-[../docs/backend-deployment.md](../docs/backend-deployment.md)
-
-当前正式 API 域名是 `https://api.xiwei1993.xyz`。部署教程覆盖云服务器准备、Node.js、MySQL、Redis、FFmpeg、`.env`、数据库迁移、PM2 常驻运行、HTTPS 域名配置、小程序合法域名配置和常见问题排查。
+`/health` 只检查 HTTP 响应。单机自检还会验证内部连接是否使用回环地址、MySQL 表和本机存储桶是否可访问、Redis 是否响应，以及两个队列是否启用并有本机消费者。服务检查失败时退出码为 1。转换程序的可用性单独显示警告。处理完警告后，用实际文件验证上传、转换与下载。
 
 ## 主要接口
 
@@ -86,6 +64,8 @@ curl http://127.0.0.1:3000/health
 - `GET /api/user/history`：获取最近 10 条转换记录。
 - `POST /api/convert/check-image`：上传图片并调用微信内容安全接口审核，文件字段名为 `file`。
 - `GET /api/convert/audit-media/:filename`：供微信内容安全接口拉取待检测多媒体文件，必须带签名 `token`。
+- `POST /api/convert/upload-url` 和 `POST /api/convert/create-job` 用于文档、PDF 直传和创建任务。
+- `POST /api/convert/multipart-init`、`multipart-part-url` 和 `multipart-complete` 用于分片直传。
 - `POST /api/convert/upload`：上传文件并创建转换任务，文件字段名为 `file`。
 - `POST /api/convert/upload-chunk`：上传分片。
 - `POST /api/convert/upload-merge`：合并分片并创建转换任务。

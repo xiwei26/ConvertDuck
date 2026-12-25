@@ -5,6 +5,11 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 const config = require('./config');
+
+if (process.env.NODE_ENV === 'production' && config.jwtSecret === 'your-jwt-secret-here') {
+  throw new Error('请先在 server/.env 配置独立的 JWT_SECRET');
+}
+
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/user');
 const convertRoutes = require('./routes/convert');
@@ -59,8 +64,8 @@ if (require.main === module) {
   cleanupTempFiles();
   setInterval(cleanupTempFiles, 60 * 60 * 1000);
 
-  app.listen(config.port, () => {
-    console.log(`转换鸭后端服务已启动：http://localhost:${config.port}`);
+  app.listen(config.port, config.apiHost, () => {
+    console.log(`转换鸭后端服务已启动：http://${config.apiHost}:${config.port}`);
   });
 }
 

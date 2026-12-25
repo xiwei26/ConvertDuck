@@ -2,6 +2,7 @@ const fs = require('fs');
 const { pipeline } = require('stream/promises');
 const {
   S3Client,
+  HeadBucketCommand,
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
@@ -40,6 +41,10 @@ function createClient(endpoint) {
 const internalClient = createClient(config.s3.internalEndpoint);
 // publicClient: 生成预签名 URL 给客户端/微信访问（用公网 HTTPS 地址）
 const publicClient = createClient(config.s3.publicUrl);
+
+async function checkBucket() {
+  await internalClient.send(new HeadBucketCommand({ Bucket: config.s3.bucket }));
+}
 
 function objectParams(key, extra = {}) {
   return {
@@ -135,6 +140,7 @@ async function deleteFile(key) {
 }
 
 module.exports = {
+  checkBucket,
   uploadFile,
   uploadLocalFile,
   downloadToFile,
