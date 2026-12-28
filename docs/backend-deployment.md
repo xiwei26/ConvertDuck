@@ -315,6 +315,22 @@ pm2 logs convertduck-worker --lines 30 --nostream
 | 视频任务报 `Cannot find ffmpeg` | 检查 PM2 运行账号下的 `command -v ffmpeg`。若使用自定义安装路径，可在 `server/.env` 设置 `FFMPEG_PATH` 为可执行文件的绝对路径，重载 Worker 后复查。 |
 | 文件已过期 | API 每小时检查本机临时目录，清理超过一天的文件。对象存储按桶的生命周期规则独立回收，清理后需重新转换。 |
 
+### 登录一直转圈或公网返回 504
+
+`npm run check:backend` 只检查本机 API。在部署服务器上依次测试 Node.js、本机 HTTPS 站点和公网域名。最后一条命令发送空 JSON，预期收到 HTTP 400 和 `LOGIN_BAD_REQUEST`。它只验证登录路由，不会联系微信或创建用户。
+
+```bash
+curl -sS --max-time 6 -w ' 本机 API HTTP %{http_code}\n' http://127.0.0.1:3000/health
+curl -sS --max-time 6 --resolve api.xiwei1993.xyz:443:127.0.0.1 -w ' 本机 HTTPS %{http_code}\n' https://api.xiwei1993.xyz/health
+curl -sS --max-time 10 -w ' 公网 HTTP %{http_code}\n' https://api.xiwei1993.xyz/health
+curl -sS --max-time 10 -H 'Content-Type: application/json' -d '{}' -w ' 登录 HTTP %{http_code}\n' https://api.xiwei1993.xyz/api/auth/login
+```
+
+- 本机 API 未返回 `{"ok":true}` 时，用 `pm2 status` 确认 `convertduck-api` 在线并监听本机 3000 端口。
+- 本机 API 正常且本机 HTTPS 超时时，检查 Nginx 是否监听本机 443 端口。使用宝塔时，打开「网站 → api.xiwei1993.xyz → 反向代理」，按第 6 节修改现有规则，保留 `/api/` 路径。目标为 `http://127.0.0.1:3000`。文件域名仍走 9000 端口。
+- 本机 HTTPS 正常且公网失败时，核对域名解析和上游代理是否仍指向旧服务器。
+- 各项均符合预期后再用小程序登录。若仍失败，可用 `pm2 logs convertduck-api --nostream --lines 60 | grep -F '[auth.login]'` 查看错误类别。`WECHAT_CONFIG` 需核对小程序账号与后端微信配置，`WECHAT_TIMEOUT` 需检查服务器到微信的网络，`LOGIN_DATABASE` 需检查数据库连接和迁移状态。空请求测试产生的 `LOGIN_BAD_REQUEST` 可忽略。
+
 ### multipart-init 返回 500
 
 检查 `curl -fsSI http://127.0.0.1:9000/minio/health/live` 和 `mc stat local/convertduck`。若旧桶突然消失，先核对卷挂载、实例地址和桶名。仅在确认是新装缺桶、`mc` 已指向正确的本地实例时执行 `mc mb --ignore-existing local/convertduck`，再配置第 3 节的生命周期规则和权限。

@@ -79,6 +79,10 @@ page {
   font-size: 24rpx;
 }
 
+.login-error {
+  color: #a53d18;
+}
+
 .quick-login-btn {
   height: 64rpx;
   padding: 0 24rpx;

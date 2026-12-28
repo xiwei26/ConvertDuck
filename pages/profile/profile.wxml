@@ -14,9 +14,10 @@
         <view class="profile-info">
           <input class="name-input" type="nickname" value="{{userInfo.nickName}}" placeholder="设置昵称" bindinput="onNicknameInput" bindchange="onNicknameChange" />
         </view>
-        <button wx:if="{{!token}}" class="quick-login-btn" loading="{{loggingIn}}" bindtap="handleLogin">点击登录</button>
+        <button wx:if="{{!loggedIn}}" class="quick-login-btn" loading="{{loggingIn}}" disabled="{{loggingIn}}" bindtap="handleLogin">{{loggingIn ? '登录中' : '点击登录'}}</button>
       </view>
-      <view class="id-text">{{token ? '已登录转换鸭' : '未登录，体验受限'}}</view>
+      <view wx:if="{{loginError}}" class="id-text login-error">{{loginError}}</view>
+      <view wx:else class="id-text">{{loggedIn ? '已登录转换鸭' : (loggingIn ? '正在登录，请稍候' : '未登录，体验受限')}}</view>
     </view>
 
     <!-- 统计信息 -->
@@ -78,7 +79,7 @@
     </view>
 
     <!-- 退出登录 -->
-    <view wx:if="{{token}}" class="duck-section logout-section">
+    <view wx:if="{{loggedIn}}" class="duck-section logout-section">
       <view class="logout-btn" bindtap="handleLogout">退出登录</view>
     </view>
 

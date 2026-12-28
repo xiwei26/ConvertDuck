@@ -33,7 +33,7 @@
       </view>
       <view class="tips-card">
         <text class="tips-icon">💡</text>
-        <text class="tips-text">图片 ⇄ PDF 互转，在<text class="tips-highlight">PDF转换</text>模块里哦～</text>
+        <text class="tips-text">图片 ⇄ PDF 互转，在<text class="tips-highlight">文档转换</text>模块里哦～</text>
       </view>
     </view>
 

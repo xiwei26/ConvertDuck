@@ -17,23 +17,44 @@ function clearAccessTokenCache() {
 
 // 调用微信 code2Session 接口，用临时 code 换取 openid。
 async function code2Session(code) {
-  const { data } = await axios.get('https://api.weixin.qq.com/sns/jscode2session', {
-    params: {
-      appid: config.wx.appid,
-      secret: config.wx.secret,
-      js_code: code,
-      grant_type: 'authorization_code'
-    },
-    timeout: 10000
-  });
+  // Axios 异常会携带请求参数，不能传给通用日志或客户端。
+  const failure = (reason) => Object.assign(new Error('微信登录校验失败'), { code: reason });
+  const { appid, secret } = config.wx;
+  if (!appid?.trim() || !secret?.trim()) throw failure('WECHAT_CONFIG');
 
-  if (data.errcode) {
-    const error = new Error(data.errmsg || '微信登录失败');
-    error.status = 400;
-    throw error;
+  let data;
+  try {
+    const response = await axios.get('https://api.weixin.qq.com/sns/jscode2session', {
+      params: { appid, secret, js_code: code, grant_type: 'authorization_code' },
+      timeout: 10000,
+      maxRedirects: 0
+    });
+    data = response.data;
+  } catch (error) {
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' || error.response?.status === 504) {
+      throw failure('WECHAT_TIMEOUT');
+    }
+    if (error.response?.status === 429) throw failure('WECHAT_RATE_LIMIT');
+    throw failure('WECHAT_UNAVAILABLE');
   }
 
-  return data;
+  switch (Number(data?.errcode ?? 0)) {
+    case 40029:
+    case 40163:
+      throw failure('WECHAT_CODE_INVALID');
+    case 40013:
+    case 40125:
+    case 40164:
+      throw failure('WECHAT_CONFIG');
+    case 40226:
+      throw failure('WECHAT_BLOCKED');
+    case 45011:
+      throw failure('WECHAT_RATE_LIMIT');
+    case 0:
+      if (typeof data?.openid === 'string' && data.openid.trim()) return { openid: data.openid };
+      break;
+  }
+  throw failure('WECHAT_UNAVAILABLE');
 }
 
 async function getAccessToken() {

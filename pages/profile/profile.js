@@ -3,72 +3,76 @@ const { request } = require("../../utils/request");
 const { logUserAction } = require("../../utils/debug");
 const { clearAppCache } = require("../../utils/cache");
 
+function defaultUser() {
+  return { avatarUrl: "", nickName: "转换鸭用户" };
+}
+
 Page({
   data: {
-    token: "",
+    loggedIn: false,
     loggingIn: false,
-    userInfo: {
-      avatarUrl: "",
-      nickName: "转换鸭用户"
-    },
+    loginError: "",
+    userInfo: defaultUser(),
     stats: {
       totalConversions: 0
     }
   },
 
   onShow() {
-    const userInfo = wx.getStorageSync("userInfo") || this.data.userInfo;
-    const token = auth.getToken();
-    this.setData({ token, userInfo });
-
-    // 始终通过 app.ensureLogin 确认登录态后再拉取数据，
-    // 避免用可能已过期的 token 直接请求导致"登录已过期"误报。
-    const app = getApp();
-    if (app.ensureLogin) {
-      app.ensureLogin().then(() => {
-        this.setData({ token: auth.getToken() });
-        this.fetchStats();
-      }).catch(() => {});
-    }
+    this.visible = true;
+    const loggedIn = Boolean(auth.getToken());
+    this.setData({
+      loggedIn,
+      loggingIn: Boolean(this.loginTask),
+      loginError: "",
+      userInfo: (loggedIn && wx.getStorageSync("userInfo")) || defaultUser(),
+      "stats.totalConversions": 0
+    });
+    if (loggedIn) this.fetchStats();
   },
 
-  handleLogin() {
-    const app = getApp();
-    this.setData({ loggingIn: true });
+  async handleLogin() {
+    if (this.loginTask || this.data.loggedIn) return;
+    this.setData({ loggingIn: true, loginError: "" });
+    let data;
+    try {
+      this.loginTask = getApp().ensureLogin({ force: true });
+      data = await this.loginTask;
+    } catch (error) {
+      if (this.visible) this.setData({ loginError: error instanceof auth.LoginError ? error.message : "登录失败，请重试" });
+      return;
+    } finally {
+      this.loginTask = null;
+      if (this.visible) this.setData({ loggingIn: false });
+    }
+    if (!this.visible || !auth.getToken()) return;
+    this.setData({ loggedIn: true });
+    wx.showToast({ title: "登录成功", icon: "success" });
+    if (data.user) this.applyProfile(data.user);
+    else this.fetchStats();
+  },
 
-    // 通过 app.ensureLogin 统一管理登录，避免重复调用
-    (app.ensureLogin ? app.ensureLogin({ force: true }) : auth.login({ force: true }))
-      .then(() => {
-        this.setData({ token: auth.getToken() });
-        wx.showToast({ title: "登录成功", icon: "success" });
-        this.fetchStats();
-      })
-      .catch(() => {
-        wx.showToast({ title: "登录失败", icon: "none" });
-      })
-      .finally(() => {
-        this.setData({ loggingIn: false });
-      });
+  resetSession(loginError = "") {
+    this.profileTask = null;
+    auth.logout();
+    this.setData({
+      loggedIn: false,
+      loginError,
+      userInfo: defaultUser(),
+      stats: { totalConversions: 0 }
+    });
   },
 
   handleLogout() {
     logUserAction("profile.handleLogout", {
-      loggedIn: Boolean(this.data.token)
+      loggedIn: this.data.loggedIn
     });
     wx.showModal({
       title: "提示",
       content: "确定要退出登录吗？",
       success: (res) => {
         if (res.confirm) {
-          auth.logout();
-          this.setData({
-            token: "",
-            userInfo: {
-              avatarUrl: "",
-              nickName: "转换鸭用户"
-            },
-            stats: { totalConversions: 0 }
-          });
+          this.resetSession();
           wx.showToast({ title: "已退出", icon: "none" });
         }
       }
@@ -99,6 +103,8 @@ Page({
   },
 
   onHide() {
+    this.visible = false;
+    this.profileTask = null;
     if (this.cacheTask) {
       this.cacheTask = null;
       wx.hideLoading();
@@ -145,32 +151,48 @@ Page({
     }
   },
 
-  fetchStats() {
-    if (!auth.getToken()) {
-      return;
+  applyProfile(stats) {
+    const backendUserInfo = {
+      avatarUrl: stats.avatarUrl || "",
+      nickName: stats.nickname || "转换鸭用户"
+    };
+    this.setData({
+      userInfo: backendUserInfo,
+      "stats.totalConversions": stats.totalConversions || stats.total_conversions || 0
+    });
+    try {
+      wx.setStorageSync("userInfo", backendUserInfo);
+    } catch {
+      wx.showToast({ title: "资料未缓存，请检查存储空间", icon: "none" });
     }
-    // silent: true 避免后台拉取失败时弹出"登录已过期"干扰用户
-    request({ url: "/api/user/profile", silent: true })
-      .then((data) => {
-        const stats = data.data || data;
-        const backendUserInfo = {
-          avatarUrl: stats.avatarUrl || "",
-          nickName: stats.nickname || "转换鸭用户"
-        };
-        this.setData({
-          userInfo: backendUserInfo,
-          stats: {
-            totalConversions: stats.totalConversions || stats.total_conversions || 0
-          }
-        });
-        wx.setStorageSync("userInfo", backendUserInfo);
-      })
-      .catch(() => {});
+  },
+
+  async fetchStats() {
+    const token = auth.getToken();
+    if (!token) return;
+    const task = request({ url: "/api/user/profile", silent: true, timeout: 15000 });
+    this.profileTask = task;
+    try {
+      const data = await task;
+      if (this.profileTask !== task || auth.getToken() !== token) return;
+      this.applyProfile(data.data || data);
+    } catch (error) {
+      if (this.profileTask !== task) return;
+      const current = auth.getToken();
+      if (current && current !== token) return;
+      if (!current) {
+        this.resetSession("登录已失效，请重新登录");
+      } else {
+        wx.showToast({ title: "资料加载失败，请稍后重试", icon: "none" });
+      }
+    } finally {
+      if (this.profileTask === task) this.profileTask = null;
+    }
   },
 
   goHistory() {
     logUserAction("profile.goHistory", {
-      loggedIn: Boolean(this.data.token)
+      loggedIn: this.data.loggedIn
     });
     wx.navigateTo({ url: "/pages/history/history" });
   }

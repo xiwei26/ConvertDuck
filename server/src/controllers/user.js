@@ -9,8 +9,9 @@ const DOWNLOAD_TTL_SECONDS = 5 * 60;
 async function profile(req, res, next) {
   try {
     const user = await knex('users').where({ id: req.user.id }).first();
-    if (!user) {
-      return res.status(404).json({ message: '用户不存在' });
+    // 重建用户表后，原登录凭证中的数字 ID 可能消失或被重新分配。
+    if (!user || user.openid !== req.user.openid) {
+      return res.status(401).json({ message: '登录已失效，请重新登录' });
     }
 
     return res.json({

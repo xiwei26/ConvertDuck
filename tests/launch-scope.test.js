@@ -15,7 +15,7 @@ assert.ok(subPackageRoots.includes("pages/convert-video"));
 let home;
 global.Page = def => { home = def; };
 require("../pages/index/index");
-assert.ok(indexWxml.includes("PDF转换"));
+assert.ok(indexWxml.includes("文档转换"));
 const category = root => home.data.categories.find(item => item.path === `/pages/${root}/${root}`);
 for (const root of ["convert-document", "pdf-tools", "convert-image", "unit-convert"]) {
   assert.equal(category(root).enabled, true);
@@ -26,7 +26,7 @@ let hint;
 global.wx = { showToast: ({ title }) => { hint = title; }, navigateTo: () => assert.fail("video is disabled") };
 home.onCategoryTap({ currentTarget: { dataset: { item: video } } });
 assert.equal(hint, "即将上线");
-assert.ok(profileSource.includes("PDF转换"));
+assert.ok(profileSource.includes("文档转换"));
 assert.ok(!profileSource.includes("视频"));
 
 console.log("launch scope ok");

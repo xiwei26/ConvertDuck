@@ -11,7 +11,7 @@ function invalidateToken(token) {
 // 统一请求封装：自动带 token，并处理常见错误。
 // silent 为 true 时由调用方统一展示失败反馈。
 function request(options) {
-  const token = wx.getStorageSync("token");
+  const token = options.skipAuth ? "" : wx.getStorageSync("token");
   const header = {
     "content-type": "application/json"
   };
@@ -32,6 +32,7 @@ function request(options) {
       method: options.method || "GET",
       data: options.data || {},
       header,
+      ...(options.timeout ? { timeout: options.timeout } : {}),
       success(res) {
         const statusCode = res.statusCode || 0;
         if (statusCode === 401) {
@@ -47,6 +48,7 @@ function request(options) {
           if (!silent) wx.showToast({ title: message, icon: "none" });
           const error = new Error(message);
           error.statusCode = statusCode;
+          error.code = res.data && res.data.code;
           reject(error);
           return;
         }
