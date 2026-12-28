@@ -61,7 +61,7 @@
           <view class="menu-icon icon-cache">🧹</view>
           <view class="menu-content">
             <view class="menu-label">清理缓存</view>
-            <view class="menu-sub">释放本地存储空间</view>
+            <view class="menu-sub">清理转换缓存，保留已保存的文件</view>
           </view>
           <view class="menu-tail">›</view>
         </view>

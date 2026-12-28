@@ -138,6 +138,13 @@ page {
   margin-top: 36rpx;
 }
 
+.format-tip {
+  margin-top: 18rpx;
+  font-size: 25rpx;
+  line-height: 1.6;
+  color: #795548;
+}
+
 .option-row {
   display: flex;
   align-items: center;

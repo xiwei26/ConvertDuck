@@ -4,13 +4,17 @@
 
   <view class="duck-section">
     <view class="result-panel">
-      <image wx:if="{{isImageLike && !isDocument}}" class="result-preview" src="{{filePath || fileUrl}}" mode="aspectFit"></image>
+      <image wx:if="{{isImageLike && filePath}}" class="result-preview" src="{{filePath}}" mode="aspectFit"></image>
+      <view wx:elif="{{isImageLike}}" class="result-document">
+        <button wx:if="{{previewFailed}}" size="mini" bindtap="loadPreview">重新加载预览</button>
+        <view wx:else class="doc-tip">正在加载预览…</view>
+      </view>
       <video wx:elif="{{!isDocument}}" class="result-video" src="{{fileUrl || filePath}}" controls></video>
       <view wx:else class="result-document">
-        <view class="doc-icon">📄</view>
+        <view class="doc-icon">{{format === 'zip' ? '🗂️' : '📄'}}</view>
         <view class="doc-info">
           <view class="doc-format">{{formatText}} 文件</view>
-          <view class="doc-tip">点击下方按钮保存或打开</view>
+          <view class="doc-tip">{{format === 'zip' ? '全部页面已按页码打包，解压后可查看图片' : '点击下方按钮保存或打开'}}</view>
         </view>
       </view>
       <view class="result-meta">已生成 {{formatText}} 文件</view>
@@ -18,7 +22,8 @@
   </view>
 
   <view class="duck-section action-area">
-    <button class="duck-primary-btn" loading="{{saving}}" bindtap="saveFile">{{isDocument ? '保存或打开文档' : '保存到本地'}}</button>
+    <button class="duck-primary-btn" loading="{{saving}}" disabled="{{saving}}" bindtap="saveFile">{{format === 'zip' ? '保存或转发 ZIP' : isDocument ? '保存或打开文档' : '保存到本地'}}</button>
+    <button wx:if="{{format === 'webp' && filePath}}" class="share-original" disabled="{{saving}}" bindtap="shareOriginal">转发 WebP 原文件</button>
   </view>
 
   <view class="duck-section ad-wrap">

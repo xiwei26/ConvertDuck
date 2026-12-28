@@ -61,10 +61,11 @@ npm run check:backend
 - `GET /api/rates/latest`：获取 Frankfurter 实时参考汇率，后端会缓存后返回小程序使用。
 - `POST /api/auth/login`：微信 code 登录，返回 JWT。
 - `GET /api/user/profile`：获取用户信息，需要 `Authorization: Bearer <token>`。
-- `GET /api/user/history`：获取最近 10 条转换记录。
+- `GET /api/user/history` 返回当前用户最近 10 条记录。可下载记录提供鉴权入口 `downloadUrl` 和实际输出格式 `outputFormat`。
+- `GET /api/user/history/:id/download` 在所属用户登录后返回短期签名和文件名，下载窗口为 24 小时。缺失或过期的文件返回 410。
 - `POST /api/convert/check-image`：上传图片并调用微信内容安全接口审核，文件字段名为 `file`。
 - `GET /api/convert/audit-media/:filename`：供微信内容安全接口拉取待检测多媒体文件，必须带签名 `token`。
-- `POST /api/convert/upload-url` 和 `POST /api/convert/create-job` 用于文档、PDF 直传和创建任务。
+- `POST /api/convert/upload-url` 和 `POST /api/convert/create-job` 用于文档、PDF 直传和创建任务。PDF 转 DOCX 时，`wordMode` 可传 `layout`（默认，整页图片）或 `text`（可编辑文字）。PDF 转 PNG 或 JPG 时，多页结果为 ZIP，客户端应读取任务结果中的 `fileName` 判断实际格式。
 - `POST /api/convert/multipart-init`、`multipart-part-url` 和 `multipart-complete` 用于分片直传。
 - `POST /api/convert/upload`：上传文件并创建转换任务，文件字段名为 `file`。
 - `POST /api/convert/upload-chunk`：上传分片。

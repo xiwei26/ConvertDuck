@@ -67,6 +67,14 @@ page {
   margin-top: 34rpx;
 }
 
+.share-original {
+  margin-top: 18rpx;
+  border-radius: 40rpx;
+  color: #795548;
+  background: #FFF3CD;
+  font-size: 28rpx;
+}
+
 .ad-wrap {
   margin-top: 34rpx;
 }

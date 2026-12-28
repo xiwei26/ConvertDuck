@@ -8,5 +8,6 @@ const router = express.Router();
 router.get('/profile', auth, userController.profile);
 router.put('/profile', auth, userController.update);
 router.get('/history', auth, userController.history);
+router.get('/history/:id/download', auth, userController.historyDownload);
 
 module.exports = router;

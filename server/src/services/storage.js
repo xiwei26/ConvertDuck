@@ -3,6 +3,7 @@ const { pipeline } = require('stream/promises');
 const {
   S3Client,
   HeadBucketCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
@@ -44,6 +45,18 @@ const publicClient = createClient(config.s3.publicUrl);
 
 async function checkBucket() {
   await internalClient.send(new HeadBucketCommand({ Bucket: config.s3.bucket }));
+}
+
+async function objectExists(key) {
+  try {
+    await internalClient.send(new HeadObjectCommand(objectParams(key)));
+    return true;
+  } catch (error) {
+    if (error.$metadata?.httpStatusCode === 404 || error.name === 'NoSuchKey' || error.name === 'NotFound') {
+      return false;
+    }
+    throw error;
+  }
 }
 
 function objectParams(key, extra = {}) {
@@ -141,6 +154,7 @@ async function deleteFile(key) {
 
 module.exports = {
   checkBucket,
+  objectExists,
   uploadFile,
   uploadLocalFile,
   downloadToFile,

@@ -24,6 +24,7 @@ const outputMimeByExt = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.zip': 'application/zip',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 };
 
@@ -80,7 +81,7 @@ async function recordHistory(job, status) {
   });
 }
 
-async function recordSuccess(job) {
+async function recordSuccess(job, s3Key, fileName) {
   await knex.transaction(async (trx) => {
     await trx('conversion_history').insert({
       user_id: job.data.userId,
@@ -88,6 +89,8 @@ async function recordSuccess(job) {
       source_format: job.data.options.sourceFormat,
       target_format: job.data.options.targetFormat,
       file_size: job.data.file.size,
+      output_key: s3Key,
+      output_filename: fileName,
       status: 'success'
     });
 
@@ -185,7 +188,7 @@ async function handleConvertJob(job) {
     const s3Key = outputKeyFor(job, result);
 
     await storage.uploadLocalFile(s3Key, result.outputPath, outputMime(result.fileName));
-    await recordSuccess(job);
+    await recordSuccess(job, s3Key, result.fileName);
     await job.progress(100);
     logWorkerJob('转换任务完成', job, { outputKey: s3Key, fileName: result.fileName });
 

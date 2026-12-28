@@ -11,6 +11,12 @@ page {
   padding-bottom: 48rpx;
 }
 
+.record-tip {
+  margin-bottom: 20rpx;
+  color: #795548;
+  font-size: 24rpx;
+}
+
 .empty-card {
   display: flex;
   align-items: center;
@@ -64,7 +70,14 @@ page {
 
 .record-status {
   margin-left: 18rpx;
-  color: #FF9800;
+  color: #A1887F;
   font-size: 24rpx;
   font-weight: 700;
+}
+
+.record-status.download {
+  padding: 12rpx 16rpx;
+  border-radius: 20rpx;
+  background: #FFF3CD;
+  color: #934D00;
 }

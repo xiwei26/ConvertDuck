@@ -3,10 +3,8 @@ const path = require('path');
 const ffmpeg = require('fluent-ffmpeg');
 const { v4: uuidv4 } = require('uuid');
 const config = require('../config');
-const { execFile, spawn, execSync } = require('child_process');
-const { promisify } = require('util');
-
-const execFileAsync = promisify(execFile);
+const { spawn, execSync, execFileSync } = require('child_process');
+const { pdfToImage, pdfToWord } = require('./pdfExport');
 
 // 确保输出目录存在。
 fs.mkdirSync(config.outputDir, { recursive: true });
@@ -59,7 +57,7 @@ const LIBREOFFICE_AVAILABLE = isLibreOfficeAvailable();
 // 检查 pdftoppm 是否可用
 function isPdftoppmAvailable() {
   try {
-    execSync('which pdftoppm', { stdio: 'ignore' });
+    execFileSync('pdftoppm', ['-v'], { stdio: 'ignore', windowsHide: true });
     return true;
   } catch {
     return false;
@@ -167,170 +165,6 @@ function documentToPdf(inputPath, options, onProgress) {
       }, 500);
     }
   });
-}
-
-// 使用 poppler-utils 的 pdftoppm 将 PDF 转换为图片
-async function pdfToImage(inputPath, options, onProgress) {
-  const sharp = require('sharp');
-
-  const isJpg = options.targetFormat === 'jpg';
-  const fileName = `${uuidv4()}.${isJpg ? 'jpg' : 'png'}`;
-  const outputPath = path.join(config.outputDir, fileName);
-
-  if (!PDFTOPPM_AVAILABLE) {
-    throw new Error('PDF 转图片需要安装 poppler-utils (pdftoppm)');
-  }
-
-  if (typeof onProgress === 'function') {
-    onProgress(10);
-  }
-
-  // 使用 pdftoppm 将 PDF 第一页转为 PNG/JPG
-  const tempPrefix = path.join(config.outputDir, `${uuidv4()}`);
-
-  // pdftoppm 参数：-png 输出 PNG，-singlefile 不加页码后缀，-r 150 DPI，-f 1 -l 1 只转第一页
-  const args = isJpg
-    ? ['-jpeg', '-singlefile', '-r', '150', '-f', '1', '-l', '1', inputPath, tempPrefix]
-    : ['-png', '-singlefile', '-r', '150', '-f', '1', '-l', '1', inputPath, tempPrefix];
-
-  // 使用 execFile 避免 shell 注入风险
-  await execFileAsync('pdftoppm', args);
-
-  if (typeof onProgress === 'function') {
-    onProgress(60);
-  }
-
-  const rawPath = `${tempPrefix}.${isJpg ? 'jpg' : 'png'}`;
-
-  if (!fs.existsSync(rawPath)) {
-    throw new Error('PDF 转图片失败：输出文件未生成');
-  }
-
-  // 使用 sharp 优化图片
-  const sharpPipeline = isJpg
-    ? sharp(rawPath).jpeg({ quality: 90 })
-    : sharp(rawPath).png({ quality: 90 });
-
-  await sharpPipeline.toFile(outputPath);
-
-  // 清理临时文件
-  try { fs.unlinkSync(rawPath); } catch (e) { /* ignore */ }
-
-  if (typeof onProgress === 'function') {
-    onProgress(100);
-  }
-
-  return {
-    outputPath,
-    fileName
-  };
-}
-
-// 使用 pdftotext (poppler-utils) 将 PDF 转换为 Word（提取文本，生成简单的 docx）
-async function pdfToWord(inputPath, options, onProgress) {
-  const AdmZip = require('adm-zip');
-
-  const fileName = `${uuidv4()}.docx`;
-  const outputPath = path.join(config.outputDir, fileName);
-
-  if (typeof onProgress === 'function') {
-    onProgress(10);
-  }
-
-  try {
-    // 使用 pdftotext 提取文本（比 pdf-lib 可靠，pdf-lib 不支持文本提取）
-    let textContent = '';
-
-    try {
-      const tempTxt = path.join(config.outputDir, `${uuidv4()}.txt`);
-      // 使用 execFile 避免 shell 注入
-      await execFileAsync('pdftotext', ['-layout', inputPath, tempTxt]);
-      textContent = fs.readFileSync(tempTxt, 'utf8');
-      // 清理临时文件
-      try { fs.unlinkSync(tempTxt); } catch (e) { /* ignore */ }
-    } catch (err) {
-      // pdftotext 不可用，尝试用 pdf-parse 作为备用
-      try {
-        const pdfParse = require('pdf-parse');
-        const pdfBuffer = fs.readFileSync(inputPath);
-        const data = await pdfParse(pdfBuffer);
-        textContent = data.text || '';
-      } catch (parseErr) {
-        throw new Error('PDF 文本提取失败：需要安装 poppler-utils (pdftotext) 或 pdf-parse');
-      }
-    }
-
-    if (typeof onProgress === 'function') {
-      onProgress(40);
-    }
-
-    // 创建简单的 DOCX 文件
-    // DOCX 是一个 ZIP 文件，包含 XML 文件
-    const zip = new AdmZip();
-
-    // [Content_Types].xml
-    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`;
-
-    // _rels/.rels
-    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`;
-
-    // word/_rels/document.xml.rels
-    const documentRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-</Relationships>`;
-
-    // word/document.xml - 简单的文档结构
-    // 转义 XML 特殊字符
-    const escapedText = textContent
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
-
-    const paragraphs = escapedText.split('\n').map(line =>
-      `    <w:p><w:r><w:t xml:space="preserve">${line}</w:t></w:r></w:p>`
-    ).join('\n');
-
-    const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  <w:body>
-${paragraphs}
-  </w:body>
-</w:document>`;
-
-    // 添加文件到 ZIP
-    zip.addFile('[Content_Types].xml', Buffer.from(contentTypes, 'utf8'));
-    zip.addFile('_rels/.rels', Buffer.from(rels, 'utf8'));
-    zip.addFile('word/_rels/document.xml.rels', Buffer.from(documentRels, 'utf8'));
-    zip.addFile('word/document.xml', Buffer.from(document, 'utf8'));
-
-    if (typeof onProgress === 'function') {
-      onProgress(80);
-    }
-
-    // 写入 DOCX 文件
-    zip.writeZip(outputPath);
-
-    if (typeof onProgress === 'function') {
-      onProgress(100);
-    }
-
-    return {
-      outputPath,
-      fileName
-    };
-  } catch (error) {
-    throw new Error(`PDF 转 Word 失败: ${error.message}`);
-  }
 }
 
 async function imageToPdf(inputPath, options, onProgress) {

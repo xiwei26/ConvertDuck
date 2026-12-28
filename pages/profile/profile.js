@@ -1,6 +1,7 @@
 const auth = require("../../utils/auth");
 const { request } = require("../../utils/request");
 const { logUserAction } = require("../../utils/debug");
+const { clearAppCache } = require("../../utils/cache");
 
 Page({
   data: {
@@ -74,15 +75,38 @@ Page({
     });
   },
 
-  clearCache() {
+  async clearCache() {
+    if (this.cacheTask) return;
     logUserAction("profile.clearCache");
-    wx.showLoading({ title: "清理中..." });
-    setTimeout(() => {
-      // 实际上微信小程序主要清理的是本地存储和临时文件
-      // 这里模拟清理过程
+    wx.showLoading({ title: "清理中", mask: true });
+    const task = clearAppCache();
+    this.cacheTask = task;
+    let title;
+    try {
+      const { removed, failed } = await task;
+      if (failed) {
+        title = removed ? "部分缓存未清理，请重试" : "清理失败，请重试";
+      } else {
+        title = removed ? `已清理 ${removed} 个缓存文件` : "暂无可清理的缓存";
+      }
+    } catch (error) {
+      title = "无法读取缓存，请重试";
+    }
+    if (this.cacheTask !== task) return;
+    this.cacheTask = null;
+    wx.hideLoading();
+    wx.showToast({ title, icon: "none" });
+  },
+
+  onHide() {
+    if (this.cacheTask) {
+      this.cacheTask = null;
       wx.hideLoading();
-      wx.showToast({ title: "清理完成", icon: "success" });
-    }, 1000);
+    }
+  },
+
+  onUnload() {
+    this.onHide();
   },
 
   showAbout() {

@@ -5,19 +5,21 @@
 
     <view class="duck-section">
       <view wx:if="{{loading}}" class="empty-card">加载中...</view>
+      <view wx:elif="{{loadFailed}}" class="empty-card" bindtap="fetchHistory">加载失败，点击重试</view>
       <view wx:elif="{{records.length === 0}}" class="empty-card">暂无转换记录</view>
-      <block wx:if="{{!loading && records.length > 0}}">
+      <block wx:else>
+        <view class="record-tip">转换结果保留 24 小时，过期后仅保留记录。</view>
         <block wx:for="{{records}}" wx:key="id">
-        <view class="record-item" data-item="{{item}}" bindtap="openRecord">
-          <view class="record-icon">{{item.type === 'video' ? '🎬' : '🖼'}}</view>
-          <view class="record-main">
-            <view class="record-title">{{item.name || item.formatName}}</view>
-            <view class="record-desc">{{item.createdAt}} · {{item.format}}</view>
+          <view class="record-item" data-index="{{index}}" bindtap="openRecord">
+            <view class="record-icon">{{item.type === 'video' ? '🎬' : item.type === 'document' ? '📄' : '🖼'}}</view>
+            <view class="record-main">
+              <view class="record-title">{{item.name}}</view>
+              <view class="record-desc">{{item.createdAt}}</view>
+            </view>
+            <view class="record-status {{item.url ? 'download' : ''}}">{{item.statusText}}</view>
           </view>
-          <view class="record-status">{{item.statusText}}</view>
-        </view>
+        </block>
       </block>
-    </block>
     </view>
   </view>
 </scroll-view>

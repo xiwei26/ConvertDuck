@@ -23,17 +23,19 @@
           </block>
         </view>
 
-        <view class="setting-title quality-title">压缩质量</view>
-        <view class="quality-line">
-          <text>清晰</text>
-          <text>{{quality}}%</text>
-        </view>
-        <slider min="10" max="100" step="5" value="{{quality}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onQualityChange" />
+        <block wx:if="{{targetFormat !== 'png'}}">
+          <view class="setting-title quality-title">压缩质量</view>
+          <view class="quality-line">
+            <text>清晰</text>
+            <text>{{quality}}%</text>
+          </view>
+          <slider min="10" max="100" step="5" value="{{quality}}" disabled="{{converting}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onQualityChange" />
+        </block>
       </view>
     </view>
 
     <view class="duck-section action-area">
-      <button class="duck-primary-btn" loading="{{converting}}" bindtap="startConvert">开始转换</button>
+      <button class="duck-primary-btn" loading="{{converting}}" disabled="{{converting}}" bindtap="startConvert">开始转换</button>
     </view>
 
     <canvas type="2d" id="convertCanvas" class="hidden-canvas"></canvas>

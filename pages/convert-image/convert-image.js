@@ -1,15 +1,7 @@
 const { convertImageByCanvas } = require("./utils/convert");
-const { BASE_URL } = require("../../utils/request");
-const auth = require("../../utils/auth");
+const { checkImageContent, IMAGE_MAX_SIZE } = require("../../utils/imageCheck");
+const { removeWebpFile } = require("../../utils/cache");
 const { logUserAction } = require("../../utils/debug");
-
-function parseUploadResponse(res) {
-  try {
-    return JSON.parse(res.data || "{}");
-  } catch (error) {
-    return {};
-  }
-}
 
 Page({
   data: {
@@ -24,63 +16,43 @@ Page({
     ]
   },
 
+  onUnload() {
+    this._unloaded = true;
+  },
+
   chooseImage() {
+    if (this.data.converting) return;
     logUserAction("convert-image.chooseImage");
     wx.chooseMedia({
       count: 1,
       mediaType: ["image"],
       sourceType: ["album", "camera"],
       success: (res) => {
+        if (this._unloaded || this.data.converting) return;
         const file = res.tempFiles[0];
+        if (file.size > IMAGE_MAX_SIZE) {
+          wx.showToast({ title: "请选择不超过 10MB 的图片", icon: "none" });
+          return;
+        }
         this.setData({ imagePath: file.tempFilePath });
       }
     });
   },
 
   selectFormat(event) {
+    if (this.data.converting) return;
     const targetFormat = event.currentTarget.dataset.value;
     logUserAction("convert-image.selectFormat", { targetFormat });
     this.setData({ targetFormat });
   },
 
   onQualityChange(event) {
+    if (this.data.converting) return;
     this.setData({ quality: event.detail.value });
   },
 
-  ensureLogin() {
-    if (auth.getToken()) {
-      return Promise.resolve();
-    }
-
-    return auth.login();
-  },
-
-  checkImageContent() {
-    return this.ensureLogin().then(() => new Promise((resolve, reject) => {
-      const token = auth.getToken();
-      wx.uploadFile({
-        url: `${BASE_URL}/api/convert/check-image`,
-        filePath: this.data.imagePath,
-        name: "file",
-        timeout: 60000,
-        header: {
-          Authorization: token ? `Bearer ${token}` : ""
-        },
-        success: (res) => {
-          const data = parseUploadResponse(res);
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve(data);
-            return;
-          }
-
-          reject(new Error(data.message || "图片安全检测失败，请重新选择图片"));
-        },
-        fail: reject
-      });
-    }));
-  },
-
-  startConvert() {
+  async startConvert() {
+    if (this.data.converting) return;
     logUserAction("convert-image.startConvert", {
       hasImage: Boolean(this.data.imagePath),
       targetFormat: this.data.targetFormat,
@@ -91,23 +63,33 @@ Page({
       return;
     }
 
+    const { imagePath, targetFormat, quality } = this.data;
     this.setData({ converting: true });
-    this.checkImageContent()
-      .then(() => convertImageByCanvas(this, {
-        filePath: this.data.imagePath,
-        format: this.data.targetFormat,
-        quality: this.data.quality / 100
-      }))
-      .then((result) => {
-        wx.navigateTo({
-          url: `/pages/result/result?type=image&format=${result.format}&path=${encodeURIComponent(result.tempFilePath)}`
-        });
-      })
-      .catch((error) => {
-        wx.showToast({ title: error.message || "转换失败", icon: "none" });
-      })
-      .finally(() => {
-        this.setData({ converting: false });
+    let pendingWebp = "";
+    try {
+      await checkImageContent(imagePath);
+      if (this._unloaded) return;
+      const result = await convertImageByCanvas(this, {
+        filePath: imagePath,
+        format: targetFormat,
+        quality: quality / 100
       });
+      if (result.format === "webp") pendingWebp = result.tempFilePath;
+      if (this._unloaded) return;
+      await new Promise((resolve, reject) => {
+        wx.navigateTo({
+          url: `/pages/result/result?type=image&format=${result.format}&path=${encodeURIComponent(result.tempFilePath)}`,
+          success: resolve,
+          fail: () => reject(new Error("无法打开结果页，请重试"))
+        });
+      });
+      // 导航成功后由结果页在卸载时清理 WebP 文件。
+      pendingWebp = "";
+    } catch (error) {
+      if (!this._unloaded) wx.showToast({ title: error.message || "转换失败，请重试", icon: "none" });
+    } finally {
+      if (pendingWebp) removeWebpFile(pendingWebp).catch(() => {});
+      if (!this._unloaded) this.setData({ converting: false });
+    }
   }
 });

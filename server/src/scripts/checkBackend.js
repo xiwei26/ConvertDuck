@@ -67,7 +67,7 @@ async function main() {
       }),
       check('MySQL 用户表与转换记录表', async () => {
         await knex('users').select('id').limit(0);
-        await knex('conversion_history').select('id').limit(0);
+        await knex('conversion_history').select('id', 'output_key', 'output_filename').limit(0);
       }),
       check('本机对象存储与存储桶', checkBucket),
       check('Redis', () => queues.document.client.ping()),

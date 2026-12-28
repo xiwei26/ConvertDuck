@@ -59,7 +59,7 @@ assert.ok(requestUtil.includes("STORAGE_URL"), "request utility should expose th
 assert.ok(storageUploadUtil.includes("/api/convert/upload-url"), "upload utility should request presigned upload URLs");
 assert.ok(storageUploadUtil.includes("/api/convert/create-job"), "upload utility should create jobs after storage upload");
 assert.ok(videoPage.includes("/api/convert/upload"), "video page should use API upload so the server can audit media before MinIO");
-assert.ok(videoPage.includes("Authorization"), "video API upload should include the auth token");
+assert.ok(videoPage.includes("uploadWithLogin") && requestUtil.includes("Authorization"), "video API upload should include the auth token via the shared uploader");
 assert.ok(documentPage.includes("uploadAndCreateConvertJob"), "document page should use storage upload flow");
 assert.ok(resultPage.includes("redirect=0"), "result page should request a fresh storage download URL");
 

@@ -1,4 +1,4 @@
-const { request } = require("./request");
+const { request, uploadFile } = require("./request");
 
 let loginPromise = null;
 
@@ -57,8 +57,26 @@ function logout() {
   wx.removeStorageSync("userInfo");
 }
 
+// 图片检测和视频都走受保护的业务上传接口。请求层已清理 401 对应的旧凭证。
+async function uploadWithLogin(options) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await login();
+    } catch (error) {
+      throw new Error("登录失败，请稍后重试");
+    }
+    try {
+      return await uploadFile(options);
+    } catch (error) {
+      if (error.message !== "UNAUTHORIZED") throw error;
+    }
+  }
+  throw new Error("登录已过期，请重新登录");
+}
+
 module.exports = {
   login,
+  uploadWithLogin,
   getToken,
   logout
 };

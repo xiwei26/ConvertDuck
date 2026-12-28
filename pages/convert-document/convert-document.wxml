@@ -30,6 +30,15 @@
           </block>
         </view>
 
+        <block wx:if="{{targetFormat === 'docx'}}">
+          <view class="setting-title quality-title">Word 转换方式</view>
+          <view class="format-row">
+            <view class="format-chip {{wordMode === 'layout' ? 'active' : ''}}" data-mode="layout" bindtap="selectWordMode">保留版式</view>
+            <view class="format-chip {{wordMode === 'text' ? 'active' : ''}}" data-mode="text" bindtap="selectWordMode">可编辑文字</view>
+          </view>
+          <view class="format-tip">{{wordMode === 'layout' ? '每页以图片嵌入 Word，保留原排版，文字不可编辑。' : '提取文字并保留分页，排版可能变化。没有文字层的页面保留为图片。'}}</view>
+        </block>
+        <view wx:if="{{targetFormat === 'png' || targetFormat === 'jpg'}}" class="format-tip">每页生成一张图片。多页 PDF 按页码打包为 ZIP。</view>
         <view wx:if="{{targetFormat === 'pdf'}}" class="setting-title quality-title">PDF 选项</view>
         <view wx:if="{{targetFormat === 'pdf'}}" class="option-row">
           <view class="row-label">页面大小</view>
@@ -40,13 +49,13 @@
       </view>
     </view>
 
-    <view wx:if="{{taskId}}" class="duck-section progress-wrap">
-      <view class="progress-text">转换进度 {{progress}}%</view>
+    <view wx:if="{{uploading}}" class="duck-section progress-wrap">
+      <view class="progress-text">{{progressText || '准备转换'}}</view>
       <progress percent="{{progress}}" stroke-width="8" activeColor="#FFC107" backgroundColor="#FFE082" border-radius="8" />
     </view>
 
     <view class="duck-section action-area">
-      <button class="duck-primary-btn" loading="{{uploading}}" bindtap="startConvert">开始转换</button>
+      <button class="duck-primary-btn" loading="{{uploading}}" disabled="{{uploading}}" bindtap="startConvert">开始转换</button>
     </view>
   </view>
 </scroll-view>

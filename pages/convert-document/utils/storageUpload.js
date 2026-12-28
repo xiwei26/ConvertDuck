@@ -265,6 +265,7 @@ async function uploadAndCreateConvertJob(options) {
       fileSize: options.fileSize,
       mimeType: uploaded.mimeType,
       targetFormat: options.targetFormat,
+      ...(options.targetFormat === "docx" ? { wordMode: options.wordMode || "layout" } : {}),
       startTime: options.startTime || 0,
       duration: options.duration || 5,
       width: options.width || 480,

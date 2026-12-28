@@ -88,6 +88,7 @@ const conversionSchema = Joi.object({
   duration: Joi.number().min(0.1).max(60).default(5),
   width: Joi.number().integer().min(120).max(1920).default(480),
   fps: Joi.number().integer().min(1).max(30).default(12),
+  wordMode: Joi.string().valid('layout', 'text').optional(),
   pageSize: Joi.string().valid('default', 'a4', 'letter').default('default')
 });
 
@@ -418,7 +419,7 @@ async function uploadChunk(req, res, next) {
 
 async function uploadMerge(req, res, next) {
   try {
-    const { fileId, totalChunks, originalName, type, targetFormat, sourceFormat, startTime, duration, width, fps, pageSize } = req.body;
+    const { fileId, totalChunks, originalName, type, targetFormat, sourceFormat, startTime, duration, width, fps, pageSize, wordMode } = req.body;
     if (!fileId || !totalChunks) {
       return res.status(400).json({ message: '缺少合并信息' });
     }
@@ -470,7 +471,8 @@ async function uploadMerge(req, res, next) {
       duration,
       width,
       fps,
-      pageSize
+      pageSize,
+      wordMode
     };
 
     return await createConvertJob(req, res, req.file);
@@ -760,6 +762,7 @@ async function createConvertJob(req, res, file, validatedBody) {
         width: body.width,
         fps: body.fps,
         pageSize: body.pageSize,
+        wordMode: body.wordMode,
         operation: body.operation,
         pages: body.pages
       },

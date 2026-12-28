@@ -1,4 +1,5 @@
-const { BASE_URL, request } = require("../../utils/request");
+const { stopPolling, watchJob } = require("../../utils/jobProgress");
+const { checkImageContent, IMAGE_MAX_SIZE } = require("../../utils/imageCheck");
 const { uploadAndCreateConvertJob, inferMimeType } = require("./utils/storageUpload");
 const { logUserAction } = require("../../utils/debug");
 
@@ -37,30 +38,47 @@ Page({
     sourceFormat: "",
     targetFormats: [],
     targetFormat: "",
+    wordMode: "layout",
     pageSizeIndex: 0,
     pageSizes: PAGE_SIZES,
     uploading: false,
     progress: 0,
     progressText: "",
-    taskId: "",
-    pollTimer: null
+    taskId: ""
+  },
+
+  onShow() {
+    this._hidden = false;
+    if (this.data.taskId && this.data.uploading) this.pollProgress(this.data.taskId);
+  },
+
+  onHide() {
+    this._hidden = true;
+    stopPolling(this);
   },
 
   onUnload() {
-    this.clearPollTimer();
+    this._unloaded = true;
+    stopPolling(this);
   },
 
   chooseDocument() {
+    if (this.data.uploading) return;
     logUserAction("convert-document.chooseDocument");
     wx.chooseMessageFile({
       count: 1,
       type: "file",
       extension: ["pdf", "png", "jpg", "jpeg", "doc", "docx", "xls", "xlsx", "ppt", "pptx"],
       success: (res) => {
+        if (this._unloaded || this.data.uploading) return;
         const file = res.tempFiles[0];
         const ext = file.name.split(".").pop().toLowerCase();
         const size = file.size || 0;
 
+        if (IMAGE_SOURCE_FORMATS.includes(ext) && size > IMAGE_MAX_SIZE) {
+          wx.showToast({ title: "请选择不超过 10MB 的图片", icon: "none" });
+          return;
+        }
         if (size > DOC_MAX_SIZE) {
           wx.showToast({ title: "文件不能超过20MB", icon: "none" });
           return;
@@ -86,6 +104,7 @@ Page({
   },
 
   selectFormat(event) {
+    if (this.data.uploading) return;
     const targetFormat = event.currentTarget.dataset.value;
     logUserAction("convert-document.selectFormat", {
       sourceFormat: this.data.sourceFormat,
@@ -95,10 +114,16 @@ Page({
   },
 
   onPageSizeChange(event) {
+    if (this.data.uploading) return;
     this.setData({ pageSizeIndex: Number(event.detail.value) });
   },
 
+  selectWordMode(event) {
+    if (!this.data.uploading) this.setData({ wordMode: event.currentTarget.dataset.mode });
+  },
+
   startConvert() {
+    if (this.data.uploading) return;
     logUserAction("convert-document.startConvert", {
       hasFile: Boolean(this.data.filePath),
       sourceFormat: this.data.sourceFormat,
@@ -111,12 +136,17 @@ Page({
       return;
     }
 
-    const fs = wx.getFileSystemManager();
-    const stat = fs.statSync(this.data.filePath);
-
-    this.ensureUploadSafe()
-      .then(() => this.uploadAndCreateJob(stat.size))
+    const filePath = this.data.filePath;
+    this.setData({ uploading: true, progress: 0 });
+    return this.ensureUploadSafe()
+      .then(() => {
+        if (this._unloaded) return;
+        if (filePath !== this.data.filePath) throw new Error("文件已更换，请重新转换");
+        const stat = wx.getFileSystemManager().statSync(filePath);
+        return this.uploadAndCreateJob(stat.size);
+      })
       .catch((error) => {
+        if (this._unloaded) return;
         wx.showToast({ title: error.message || "文件安全检测失败", icon: "none" });
         this.setData({ uploading: false, progressText: "" });
       });
@@ -127,42 +157,8 @@ Page({
       return Promise.resolve();
     }
 
-    this.setData({ uploading: true, progress: 0, progressText: "图片安全检测中..." });
-    return this.checkImageContent();
-  },
-
-  checkImageContent() {
-    const token = wx.getStorageSync("token");
-
-    return new Promise((resolve, reject) => {
-      const header = {};
-      if (token) {
-        header.Authorization = `Bearer ${token}`;
-      }
-      wx.uploadFile({
-        url: `${BASE_URL}/api/convert/check-image`,
-        filePath: this.data.filePath,
-        name: "file",
-        timeout: 60000,
-        header,
-        success: (res) => {
-          let data = {};
-          try {
-            data = JSON.parse(res.data || "{}");
-          } catch (error) {
-            data = {};
-          }
-
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve(data);
-            return;
-          }
-
-          reject(new Error(data.message || "图片安全检测失败，请重新选择图片"));
-        },
-        fail: reject
-      });
-    });
+    this.setData({ progressText: "图片安全检测中..." });
+    return checkImageContent(this.data.filePath);
   },
 
   async uploadAndCreateJob(fileSize) {
@@ -184,12 +180,14 @@ Page({
         mimeType: inferMimeType(this.data.fileName, "document", this.data.sourceFormat),
         sourceFormat: this.data.sourceFormat,
         targetFormat: this.data.targetFormat,
+        wordMode: this.data.wordMode,
         pageSize,
         onProgress: (progress, text) => {
-          this.setData({ progress, progressText: text });
+          if (!this._unloaded) this.setData({ progress, progressText: text });
         }
       });
 
+      if (this._unloaded) return;
       const taskId = job.taskId || (job.data && job.data.taskId);
       if (!taskId) {
         throw new Error(job.message || "任务创建失败");
@@ -202,56 +200,14 @@ Page({
       });
       this.pollProgress(taskId);
     } catch (err) {
-      console.error("document upload failed", err);
+      if (this._unloaded) return;
       wx.showToast({ title: err.message || "上传失败", icon: "none" });
       this.setData({ uploading: false, progressText: "" });
     }
   },
 
   pollProgress(taskId) {
-    this.clearPollTimer();
-    const run = () => {
-      request({ url: `/api/convert/status/${encodeURIComponent(taskId)}` })
-        .then((data) => {
-          const task = data.data || data;
-          const progress = Number(task.progress || 0);
-          this.setData({
-            progress: 85 + Math.round(progress * 0.15),
-            progressText: progress < 100 ? `转换中 ${progress}%` : "转换完成"
-          });
-
-          if (task.status === "completed") {
-            this.clearPollTimer();
-            this.setData({ uploading: false, progressText: "" });
-            const downloadUrl = `${BASE_URL}/api/convert/download/${encodeURIComponent(taskId)}`;
-            wx.navigateTo({
-              url: `/pages/result/result?type=document&format=${this.data.targetFormat}&url=${encodeURIComponent(downloadUrl)}`
-            });
-            return;
-          }
-
-          if (task.status === "failed") {
-            this.clearPollTimer();
-            wx.showToast({ title: "转换失败", icon: "none" });
-            this.setData({ uploading: false, progressText: "" });
-            return;
-          }
-
-          this.data.pollTimer = setTimeout(run, 1500);
-        })
-        .catch(() => {
-          this.clearPollTimer();
-          this.setData({ uploading: false, progressText: "" });
-        });
-    };
-    run();
-  },
-
-  clearPollTimer() {
-    if (this.data.pollTimer) {
-      clearTimeout(this.data.pollTimer);
-      this.data.pollTimer = null;
-    }
+    return watchJob(this, taskId, "document", this.data.targetFormat);
   },
 
   formatSize(bytes) {

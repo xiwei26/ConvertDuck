@@ -25,7 +25,7 @@
           </view>
           <view class="row-value">{{duration}} 秒</view>
         </view>
-        <slider min="1" max="{{maxDuration}}" step="1" value="{{duration}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onDurationChange" />
+        <slider min="1" max="{{maxDuration}}" step="1" value="{{duration}}" disabled="{{uploading}}" activeColor="#FFC107" backgroundColor="#FFE082" block-color="#FF9800" bindchange="onDurationChange" />
 
         <view class="setting-row">
           <view class="row-label">输出规格</view>
@@ -40,7 +40,7 @@
     </view>
 
     <view class="duck-section action-area">
-      <button class="duck-primary-btn" loading="{{uploading}}" bindtap="startUpload">开始转换</button>
+      <button class="duck-primary-btn" loading="{{uploading}}" disabled="{{uploading}}" bindtap="startUpload">开始转换</button>
     </view>
   </view>
 </scroll-view>

@@ -7,8 +7,7 @@ const expectedFiles = {
     "navigation.home"
   ],
   "pages/index/index.js": [
-    "index.categoryTap",
-    "index.quickTap"
+    "index.categoryTap"
   ],
   "pages/convert-image/convert-image.js": [
     "convert-image.chooseImage",
@@ -43,6 +42,10 @@ const expectedFiles = {
 };
 
 const debugSource = fs.readFileSync("utils/debug.js", "utf8");
+// 首页仅保留一组分类入口，确保现有点击事件都有埋点。
+const indexWxml = fs.readFileSync("pages/index/index.wxml", "utf8");
+const taps = [...indexWxml.matchAll(/bindtap="([^"]+)"/g)].map(match => match[1]);
+assert.deepStrictEqual(taps, ["onCategoryTap"]);
 assert.ok(debugSource.includes("function logUserAction"));
 assert.ok(debugSource.includes("[ConvertDuck UI]"));
 
